@@ -1,0 +1,131 @@
+[
+  {
+    "id": "puppet",
+    "name": "PUPPET: Physical-Unified Platform for Presence, Embodiment, and Teleoperation",
+    "date": "11-2026",
+    "blurb": "PUPPET is a cyber-physical framework for remote robotics experimentation that connects a physical laboratory to a continuously synchronized VR replica of the robot, surrounding environment, and task objects.",
+    "links": {
+      "page": {
+        "label": "Project page",
+        "url": "https://puppet.cyphy.life/"
+      },
+      "publication": {
+        "label": "Pre-print",
+        "url": "https://arxiv.org/abs/2611.26350"
+      },
+      "github": {
+        "label": "Code",
+        "url": "https://github.com/IERoboticsAILab/PUPPET"
+      },
+      "video": {
+        "label": "Video",
+        "url": "https://www.youtube.com/watch?v=4gtnZbClshc"
+      }
+    },
+    "media": {
+      "type": "image",
+      "url": "https://cyphy.life/media/filer_public/08/69/086982b7-a8e2-4bed-ab65-a1561ada3a4e/gifpuppet-ezgifcom-optimize.gif"
+    },
+    "robot": {
+      "position": [
+        -4.8,
+        0,
+        -0.3
+      ],
+      "shape": "puppet-setup"
+    }
+  },
+  {
+    "id": "alfred",
+    "name": "Alfred: Robotic Study Companion",
+    "date": "10-2025",
+    "blurb": "AIfred is a robotic arm with a built-in projector that helps you interact with digital information in a natural, hands-on way.",
+    "links": {
+      "page": {
+        "label": "Project page",
+        "url": "https://aifred.cyphy.life/"
+      },
+      "publication": {
+        "label": "Pre-print",
+        "url": "https://arxiv.org/abs/2609.38737"
+      },
+      "github": {
+        "label": "Code",
+        "url": "https://github.com/IERoboticsAILab/AIfred"
+      },
+      "video": {
+        "label": "Video",
+        "url": "https://www.youtube.com/watch?v=713YKEyMPpI"
+      }
+    },
+    "media": {
+      "type": "image",
+      "url": "https://cyphy.life/media/filer_public/3c/f3/3cf37fa2-7323-4e6a-8fad-935fd4e0dbb3/aifredprojectgif.gif"
+    },
+    "robot": {
+      "position": [
+        -4.95,
+        0,
+        -5.85
+      ],
+      "shape": "alfred-desk",
+      "rotation": 90
+    }
+  },
+  {
+    "id": "rodeo",
+    "name": "RODEO: RObotic DEcentralized Organization",
+    "date": "04-2026",
+    "blurb": "RODEO explores how robots could work more independently while still remaining transparent and accountable.",
+    "links": {
+      "page": {
+        "label": "Project page",
+        "url": "https://rodeo.cyphy.life/"
+      },
+      "publication": {
+        "label": "Publication",
+        "url": "https://ieeexplore.ieee.org/document/11696135"
+      },
+      "preprint": {
+        "label": "Pre-print",
+        "url": "https://arxiv.org/pdf/2603.06058"
+      },
+      "github": {
+        "label": "Code",
+        "url": "https://github.com/IERoboticsAILab/RODEO"
+      },
+      "video": {
+        "label": "Video",
+        "url": "https://www.youtube.com/watch?v=L5voOWKFLzk"
+      }
+    },
+    "media": {
+      "type": "image",
+      "url": "https://cyphy.life/media/filer_public/6f/cc/6fcc056d-f9d9-48bb-996c-eca10e7d483f/rodeo.gif"
+    },
+    "robot": {
+      "position": [
+        -7.28,
+        0,
+        -0.7
+      ],
+      "rotation": 90,
+      "shape": "rodeo-station"
+    }
+  },
+  {
+    "id": "once",
+    "name": "ONCE",
+    "date": "",
+    "blurb": "",
+    "robot": {
+      "position": [
+        0.0,
+        0,
+        -3.2
+      ],
+      "rotation": 90,
+      "shape": "once-setup"
+    }
+  }
+]

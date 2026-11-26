@@ -28,6 +28,28 @@ visitors, collaborators and reviewers looking at Milan's work. Solo repo.
 - Same style and rules as cyphy-life-3d (see its CLAUDE.md): true-size machines with padded hit boxes,
   `?project=<id>` deep links, phone + lab-screen layouts, list fallback, scan never committed or shipped.
 - Hosting: not decided; keep the build static.
+- Milan's intro in `index.html` is a marked placeholder until Milan supplies the text.
+
+## Style and scene rules (from cyphy-life-3d)
+- Grey page, white solids, thin dark lines, diorama slab, fixed isometric orthographic view that turns
+  ±30° and eases back on release. Our own take on the simonjeger.ch style: don't copy its artwork.
+- The lab is simplified geometry in code (`src/room.ts`); machines are official CAD where the license
+  allows (`scans/cad/*.glb`, built by `scripts/cad/`, credited in `CREDITS.md`, texts in `LICENSES/`),
+  else code-built (`src/models.ts`). A code setup can mount CAD (`CadSlot`) and falls back to code.
+- Content and placement in `src/projects.json` (`robot`: position in metres, rotation, `shape`,
+  `model`); validated against `src/projects.schema.json` by Vitest.
+- Edit mode (`E` / `?edit=1`) prints hit points; idle mode cycles cards after ~30 s; list fallback via
+  `?list=1`, no WebGL, and always present for screen readers.
+
+## Gotchas
+- From the iso angle the 1.1 m front wall hides low objects within ~0.5 m of it; check placements near
+  the front and glass walls visually.
+- Small CAD parts merge into knots at scene scale (check at 1× DPR): turn the model to show its profile
+  and/or raise that CAD slot's `crease`.
+- After changing a model, run `npm run icons`.
+- The paprika3d test browser is shared with subagents and runs on a paused clock (timers and rAF never
+  fire in `game_eval`).
+- Build warns over 500 kB (three.js); expected.
 
 ## First-version goal
 - The copied lab scene, rebranded as Milan's portfolio.
@@ -35,11 +57,16 @@ visitors, collaborators and reviewers looking at Milan's work. Solo repo.
 - List fallback works on phones and for screen readers.
 
 ## Commands
-- install: **TBD**
-- dev: **TBD**
-- test: **TBD**
-- build: **TBD**
+- install: `npm install`
+- dev: `npm run dev`
+- test: `npm test` (Vitest: projects.json schema, unique ids, https links; URL flags, CAD lookup,
+  edit-mode formatting, idle timer)
+- lint / typecheck: `npm run lint` · `npm run typecheck`
+- build: `npm run build` → `dist/` (`npm run preview` to serve it)
+- icons: `npm run icons` → `icons/` (needs Chrome, `CHROME_PATH`)
+- scan: `npm run scan -- scans/raw/<file>.glb --scale 5 --rotate=-16.5 --ceiling 2.3` → `scans/lab.glb`
 - deploy: **TBD** (hosting not decided)
 
 ## Current state
-- 2026-11-26: created, not scaffolded.
+- 2026-11-26: created; scaffolded from cyphy-life-3d 3dbc9f3, rebranded, trimmed to rodeo, once,
+  alfred, puppet (dropped djesthesia, itrash, game, botzo models, icons, credits). New projects: job 2.
