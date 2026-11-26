@@ -9,6 +9,7 @@
     "properties": {
       "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
       "name": { "type": "string", "minLength": 1 },
+      "short": { "type": "string", "minLength": 1, "description": "Label in the project index; defaults to the name up to its first colon." },
       "date": { "type": "string", "description": "As the lab writes it, e.g. 11-2026. Empty if unknown." },
       "blurb": { "type": "string", "description": "One line. Empty if unknown." },
       "links": {

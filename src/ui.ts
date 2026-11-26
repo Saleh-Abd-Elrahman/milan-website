@@ -6,6 +6,8 @@ export type RobotShape = 'box' | 'tiago' | 'rodeo' | 'rodeo-station' | 'alfred-d
 export type Project = {
   id: string;
   name: string;
+  /** Label in the project index; defaults to the name up to its first colon. */
+  short?: string;
   date?: string;
   blurb: string;
   links?: Partial<Record<LinkKind, Link>>;
@@ -57,9 +59,9 @@ export function youtubeEmbed(v: { id: string; title: string }): HTMLButtonElemen
   return b;
 }
 
-/** Short label for the project index: the name up to its first colon. */
+/** Label for the project index: `short`, or the name up to its first colon. */
 export function shortName(p: Project): string {
-  return p.name.split(':')[0].trim();
+  return p.short ?? p.name.split(':')[0].trim();
 }
 
 export function parseParams(search: string, ids: string[]) {

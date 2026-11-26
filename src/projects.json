@@ -241,6 +241,7 @@
   {
     "id": "passive-sensing",
     "name": "802.11bf multiband passive sensing: Reusing Wi-Fi signaling for sensing",
+    "short": "Passive sensing",
     "date": "07-2025",
     "blurb": "A passive sensing system that combines channel state information from sub-7 GHz and mmWave IEEE 802.11bf Wi-Fi signals to detect human presence, movement and activity indoors, with 95 to 100% accuracy in experiments.",
     "links": {

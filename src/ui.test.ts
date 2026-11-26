@@ -25,7 +25,7 @@ describe('modelUrl', () => {
 describe('shortName', () => {
   it('uses the name up to its first colon for the project index', () => {
     expect(shortName({ id: 'f', name: 'FoReCo: Forecast-based recovery', blurb: '' })).toBe('FoReCo');
-    expect(shortName({ id: 'w', name: 'Passive sensing', blurb: '' })).toBe('Passive sensing');
+    expect(shortName({ id: 'p', name: '802.11bf multiband passive sensing: Reusing Wi-Fi', short: 'Passive sensing', blurb: '' })).toBe('Passive sensing');
   });
 });
 

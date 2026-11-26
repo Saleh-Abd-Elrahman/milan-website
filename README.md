@@ -70,7 +70,7 @@ either one. The overlay code is dropped from production builds.
 ## Adding a project
 Edit `src/projects.json` (checked by `npm test` against `src/projects.schema.json`):
 
-- `id`, `name`, `blurb` (one line), `date` as the lab writes it. Empty strings are allowed where the
+- `id`, `name`, optional `short` (project-index label), `blurb` (one line), `date` as the lab writes it. Empty strings are allowed where the
   information is missing; the card leaves them out.
 - `links`: any of `page`, `publication`, `preprint`, `github`, `video`, each `{ "label", "url" }` with
   an https URL.
