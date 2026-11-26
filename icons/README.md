@@ -9,6 +9,11 @@ angle and each object's orientation in the lab.
 | `puppet-tiago` | PUPPET | PAL Robotics TIAGo |
 | `rodeo-panther-station` | RODEO | Husarion Panther 2 with a Trossen ViperX 300S arm, docked at its WiBotic wireless charger beside the desk |
 | `alfred-desk-widowx` | ALFRED | Desk with a Trossen WidowX 250 arm holding a projector |
+| `d2d-delivery-robots` | D2D (Edge robotics) | Two delivery robots on a dashed route between drop points |
+| `digital-twin-arm-monitor` | Digital twin | Arm with a 5G antenna, linked to a monitor showing its outline |
+| `foreco-joystick-arm` | FoReCo | Joystick desk linked to an arm by a broken-then-mended dashed line |
+| `wave-slam-robot-rays` | waveSLAM | Mobile robot with Lidar and mmWave radios, rays to the glass wall |
+| `passive-sensing-wifi-person` | Passive sensing | Two Wi-Fi access points, sensing waves and a person |
 | `once-once-setup` | ONCE | Desk with an assistive arm, microwave and accessible control box |
 
 Each comes as `.svg` (vector, 1024 units wide) and as transparent PNGs `-1024.png` and `-2048.png`

@@ -2,7 +2,7 @@
 
 export type Link = { label: string; url: string };
 export type LinkKind = 'page' | 'publication' | 'preprint' | 'github' | 'video';
-export type RobotShape = 'box' | 'tiago' | 'rodeo' | 'rodeo-station' | 'alfred-desk' | 'puppet-setup' | 'once-setup';
+export type RobotShape = 'box' | 'tiago' | 'rodeo' | 'rodeo-station' | 'alfred-desk' | 'puppet-setup' | 'once-setup' | 'd2d-delivery' | 'digital-twin' | 'foreco-teleop' | 'wave-slam' | 'passive-sensing';
 export type Project = {
   id: string;
   name: string;
@@ -28,17 +28,33 @@ export const IDLE_CYCLE_MS = 6_000;
 export const RELEASE_DEFAULT: 'ease' | 'stay' = 'ease';
 const LINK_ORDER: LinkKind[] = ['page', 'publication', 'preprint', 'github', 'video'];
 
-/** Privacy-enhanced YouTube embed: no cookies until played, loaded only near the viewport, no autoplay. */
-export function youtubeEmbed(v: { id: string; title: string }): HTMLIFrameElement {
-  const f = document.createElement('iframe');
-  f.className = 'project-video';
-  f.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.id)}?rel=0`;
-  f.title = v.title;
-  f.loading = 'lazy';
-  f.allow = 'encrypted-media; picture-in-picture; fullscreen';
-  f.allowFullscreen = true;
-  f.referrerPolicy = 'strict-origin-when-cross-origin';
-  return f;
+/**
+ * YouTube video as a thumbnail button; the privacy-enhanced player loads only when it's clicked, so
+ * showing a card (and idle mode cycling them) never loads a player.
+ */
+export function youtubeEmbed(v: { id: string; title: string }): HTMLButtonElement {
+  const id = encodeURIComponent(v.id);
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'project-video';
+  b.setAttribute('aria-label', `Play video: ${v.title}`);
+  const img = document.createElement('img');
+  img.src = `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+  img.alt = '';
+  img.loading = 'lazy';
+  b.append(img);
+  b.addEventListener('click', () => {
+    const f = document.createElement('iframe');
+    f.className = 'project-video';
+    f.src = `https://www.youtube-nocookie.com/embed/${id}?rel=0&autoplay=1`; // autoplay: the click asked for it
+    f.title = v.title;
+    f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+    f.allowFullscreen = true;
+    f.referrerPolicy = 'strict-origin-when-cross-origin';
+    b.replaceWith(f);
+    f.focus();
+  });
+  return b;
 }
 
 /** Short label for the project index: the name up to its first colon. */

@@ -152,7 +152,15 @@
         "id": "zzjxDSLGdas",
         "title": "5G-CORAL: Fog Assisted Robotics Demo"
       }
-    ]
+    ],
+    "robot": {
+      "position": [
+        -2.75,
+        0,
+        -4.4
+      ],
+      "shape": "d2d-delivery"
+    }
   },
   {
     "id": "digital-twin",
@@ -170,7 +178,15 @@
         "id": "MIvcJWb0YVE",
         "title": "Digital Twin Demo - First Technical Review 5G-DIVE"
       }
-    ]
+    ],
+    "robot": {
+      "position": [
+        -6.5,
+        0,
+        -3.6
+      ],
+      "shape": "digital-twin"
+    }
   },
   {
     "id": "foreco",
@@ -192,7 +208,15 @@
         "id": "DwsewsDLQuA",
         "title": "Demo: FoReCo - Forecast-based Recovery mechanism for real-time Remote control of robot manipulators"
       }
-    ]
+    ],
+    "robot": {
+      "position": [
+        -1.85,
+        0,
+        -0.1
+      ],
+      "shape": "foreco-teleop"
+    }
   },
   {
     "id": "wave-slam",
@@ -204,6 +228,14 @@
         "label": "Pre-print",
         "url": "https://arxiv.org/pdf/2312.07192"
       }
+    },
+    "robot": {
+      "position": [
+        -0.1,
+        0,
+        -0.7
+      ],
+      "shape": "wave-slam"
     }
   },
   {
@@ -216,6 +248,14 @@
         "label": "Pre-print",
         "url": "https://arxiv.org/pdf/2507.22591"
       }
+    },
+    "robot": {
+      "position": [
+        -0.05,
+        0,
+        -7.4
+      ],
+      "shape": "passive-sensing"
     }
   }
 ]

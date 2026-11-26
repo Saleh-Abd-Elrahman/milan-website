@@ -56,6 +56,14 @@
       #project-index .project-links { margin: 0; max-width: 36rem; }
       .project-video { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; border: 0; margin: 1em 0 0;
         border-radius: 6px; background: #e6e8ea; }
+      button.project-video { position: relative; padding: 0; overflow: hidden; cursor: pointer; }
+      button.project-video img { display: block; width: 100%; height: 100%; object-fit: cover; }
+      /* Play mark: a dark disc with a white triangle, drawn in CSS. */
+      button.project-video::before { content: ''; position: absolute; left: 50%; top: 50%; width: 64px; height: 64px;
+        margin: -32px 0 0 -32px; border-radius: 50%; background: #1d1e21d9; }
+      button.project-video::after { content: ''; position: absolute; left: 50%; top: 50%; margin: -12px 0 0 -7px;
+        border-style: solid; border-width: 12px 0 12px 20px; border-color: transparent transparent transparent #fff; }
+      button.project-video:hover::before { background: var(--blue); }
 
       /* Invisible keyboard/touch target on each robot; shows a ring only when focused from the keyboard. */
       .robot-target { pointer-events: auto; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;

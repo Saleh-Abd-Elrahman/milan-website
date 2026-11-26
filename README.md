@@ -75,13 +75,14 @@ Edit `src/projects.json` (checked by `npm test` against `src/projects.schema.jso
 - `links`: any of `page`, `publication`, `preprint`, `github`, `video`, each `{ "label", "url" }` with
   an https URL.
 - `media` (optional): `{ "type": "image" | "video", "url" }`, an https URL or a file in `public/media/`.
-- `videos` (optional): `[{ "id", "title" }]`, YouTube video ids embedded in the card
-  (youtube-nocookie, lazy-loaded, no autoplay); the list view shows them as links instead.
+- `videos` (optional): `[{ "id", "title" }]`, YouTube videos shown in the card as thumbnails; the
+  youtube-nocookie player loads only when one is clicked. The list view shows them as links instead.
 - `robot` (optional): where the project's robot stands. Without it the project is in the card cycle
   and the list, but not in the scene.
   - `position`: `[x, y, z]` metres (edit mode prints these).
   - `shape`: a code-built model from `src/models.ts`: `tiago`, `rodeo`, `rodeo-station`,
-    `alfred-desk`, `puppet-setup`, `once-setup` or `box`. A shape can mount official CAD parts (ALFRED's arm) and falls
+    `alfred-desk`, `puppet-setup`, `once-setup`, `d2d-delivery`, `digital-twin`, `foreco-teleop`,
+    `wave-slam`, `passive-sensing` or `box`. A shape can mount official CAD parts (ALFRED's arm) and falls
     back to code geometry if a file is missing.
   - `model`: a whole-robot CAD file in `scans/cad/` (see the README there) that replaces the shape;
     falls back to `shape` if missing.

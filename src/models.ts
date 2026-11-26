@@ -556,6 +556,207 @@ function onceSetup(): ModelParts {
   return { solids: s, wires: w };
 }
 
+// ---------------------------------------------------------------------------------------------------
+// Milan's projects without lab hardware of their own. Generic, code-built and schematic: the papers
+// don't give the robots' models or sizes, so all sizes below are estimates at plausible true size.
+// Links, routes and signals are static dashed lines (nothing moves, so reduced motion needs nothing).
+
+/** Dashed line from a to b: `dash` long pieces with `gap` between them, as wire segments. */
+function dashed(a: V3, b: V3, dash = 0.08, gap = 0.06): number[] {
+  const len = a.distanceTo(b);
+  const out: number[] = [];
+  for (let t = 0; t < len; t += dash + gap) {
+    const p = a.clone().lerp(b, t / len);
+    const q = a.clone().lerp(b, Math.min(t + dash, len) / len);
+    out.push(...p.toArray(), ...q.toArray());
+  }
+  return out;
+}
+
+/** Dashed horizontal arc round (cx, y, cz), radius r, from angle a0 to a1 (radians, 0 = +x, towards +z). */
+function dashedArc(cx: number, y: number, cz: number, r: number, a0: number, a1: number): number[] {
+  const n = Math.max(4, Math.round((Math.abs(a1 - a0) * r) / 0.07));
+  const out: number[] = [];
+  for (let i = 0; i < n; i += 2) {
+    const p = (k: number) => {
+      const a = a0 + ((a1 - a0) * k) / n;
+      return [cx + r * Math.cos(a), y, cz + r * Math.sin(a)];
+    };
+    out.push(...p(i), ...p(Math.min(i + 1, n)));
+  }
+  return out;
+}
+
+/** Small table with a desktop arm reaching forward (+x), its gripper at the returned tool point. */
+function tableArm(s: THREE.BufferGeometry[], x: number, z: number, top = 0.74): V3 {
+  s.push(...table(0.6, 0.6, top, x, z));
+  const b = v(x - 0.12, top, z);
+  const joints = [v(b.x, top + 0.02, b.z), v(b.x, top + 0.16, b.z), v(b.x + 0.06, top + 0.42, b.z), v(b.x + 0.3, top + 0.36, b.z), v(b.x + 0.34, top + 0.2, b.z)];
+  s.push(cyl(0.06, 0.02, b.x, top, b.z, 20), cyl(0.045, 0.14, b.x, top + 0.02, b.z, 20)); // base and turret
+  const r = [0.04, 0.035, 0.03, 0.025];
+  joints.slice(1).forEach((j, i) => {
+    if (i) s.push(link(joints[i], j, r[i]));
+    s.push(axle(j, v(0, 0, 1), r[i] + 0.008, 0.07, 16)); // joint
+  });
+  const tool = joints[joints.length - 1];
+  s.push(box(0.05, 0.03, 0.07, tool.x, tool.y - 0.04, tool.z)); // gripper palm
+  for (const dz of [-0.022, 0.022]) s.push(box(0.012, 0.05, 0.012, tool.x, tool.y - 0.09, tool.z + dz));
+  return tool;
+}
+
+/** Monitor on a foot, its screen facing +x, centred on (x, z) at desk height `top`. Returns the screen centre. */
+function monitor(s: THREE.BufferGeometry[], x: number, z: number, top: number, w = 0.6, h = 0.36): V3 {
+  s.push(box(0.18, 0.015, 0.22, x, top, z), box(0.03, 0.14, 0.05, x - 0.02, top + 0.015, z));
+  s.push(box(0.03, h, w, x, top + 0.12, z));
+  return v(x + 0.016, top + 0.12 + h / 2, z);
+}
+
+/**
+ * D2D (Edge robotics): two small delivery robots on a dashed route between two drop points on the
+ * floor (taped squares, a parcel on one). The paper's demo used two mobile robots; their type isn't
+ * given here, so these are generic. Centre of the route at the origin.
+ */
+function d2dDelivery(): ModelParts {
+  const s: THREE.BufferGeometry[] = [];
+  const w: number[] = [];
+  const y = 0.003;
+  const A = v(-0.9, y, -1.4);
+  const corner = v(-0.9, y, 1.4);
+  const B = v(0.9, y, 1.4);
+  for (const p of [A, B]) {
+    w.push(...rect(p.x - 0.3, p.z - 0.3, p.x + 0.3, p.z + 0.3, y)); // drop point
+    w.push(...wire([[p.x - 0.18, y, p.z - 0.18], [p.x + 0.18, y, p.z + 0.18]]), ...wire([[p.x - 0.18, y, p.z + 0.18], [p.x + 0.18, y, p.z - 0.18]]));
+  }
+  s.push(box(0.26, 0.2, 0.2, B.x, 0, B.z)); // parcel waiting at B
+  w.push(...wire([[B.x - 0.13, 0.2, B.z], [B.x + 0.13, 0.2, B.z]])); // tape on the parcel
+  w.push(...dashed(v(A.x, y, A.z + 0.3), v(corner.x, y, corner.z), 0.12, 0.08), ...dashed(corner, v(B.x - 0.3, y, B.z), 0.12, 0.08));
+  // A robot: wheeled base with a cargo box and a short sensor mast, front +x before turning.
+  const robot = (x: number, z: number, deg: number) => {
+    const r: ModelParts = { solids: [], wires: [] };
+    const R = 0.06;
+    r.solids.push(box(0.5, 0.14, 0.34, 0, 0.05, 0)); // base
+    r.solids.push(box(0.4, 0.2, 0.3, -0.03, 0.19, 0)); // cargo box
+    r.wires.push(...wire([[-0.23, 0.39, 0], [0.17, 0.39, 0]])); // lid seam
+    r.solids.push(cyl(0.012, 0.16, 0.18, 0.39, 0, 10), cyl(0.035, 0.03, 0.18, 0.55, 0, 16)); // mast and sensor
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) r.solids.push(axle(v(sx * 0.17, R, sz * 0.18), v(0, 0, 1), R, 0.04, 16));
+    const placed = place(r, [x, 0, z], deg);
+    s.push(...placed.solids);
+    w.push(...placed.wires);
+  };
+  robot(A.x, -0.2, -90); // heading +z along the first leg
+  robot(-0.05, B.z, 0); // heading +x along the second
+  return { solids: s, wires: w };
+}
+
+/**
+ * Digital twin of an arm over 5G (5G-DIVE demo): the arm on a table with a 5G antenna, and a dashed
+ * radio link to a monitor that shows the arm's outline (its twin). Monitor at the back (-z).
+ */
+function digitalTwin(): ModelParts {
+  const s: THREE.BufferGeometry[] = [];
+  const w: number[] = [];
+  tableArm(s, 0, 0.7);
+  // 5G antenna on the table's back corner: a mast with a flat panel.
+  const ant = v(-0.22, 0.74, 0.92);
+  s.push(cyl(0.01, 0.32, ant.x, ant.y, ant.z, 10), box(0.03, 0.16, 0.08, ant.x, ant.y + 0.32, ant.z));
+  // Desk with the monitor, screen facing +x (towards the view).
+  s.push(...table(0.6, 0.8, 0.74, 0, -0.7));
+  const c = monitor(s, -0.12, -0.7, 0.74);
+  // The twin on screen: the arm's outline as line work on the screen face.
+  const o = (dy: number, dz: number) => [c.x, c.y + dy, c.z + dz];
+  w.push(...wire([o(-0.13, -0.12), o(-0.13, -0.04), o(-0.08, -0.04), o(-0.08, -0.08), o(0.09, -0.04), o(0.06, 0.1), o(-0.04, 0.13)]));
+  w.push(...wire([o(-0.13, -0.16), o(-0.13, 0.0)])); // its table
+  // Radio link from the antenna to the monitor, arcing over the gap.
+  const top = v(ant.x, ant.y + 0.48, ant.z);
+  const mid = v(-0.15, 1.35, 0.1);
+  const end = v(c.x - 0.04, c.y + 0.22, c.z);
+  w.push(...dashed(top, mid, 0.06, 0.05), ...dashed(mid, end, 0.06, 0.05));
+  return { solids: s, wires: w };
+}
+
+/**
+ * FoReCo: a joystick on a desk controlling an arm across the room over a lossy wireless link. The
+ * dashed link is broken (missing commands) part-way, then mended (recovered) as a solid run to the arm.
+ * Desk at the front left (+z, -x), arm at the back right.
+ */
+function forecoTeleop(): ModelParts {
+  const s: THREE.BufferGeometry[] = [];
+  const w: number[] = [];
+  const D = v(-0.75, 0, 0.95);
+  s.push(...desk(0.9, 0.6, 0.74).map((g) => g.translate(D.x, 0, D.z)));
+  // Joystick: base, stick and knob.
+  const j = v(D.x + 0.15, 0.74, D.z);
+  s.push(box(0.12, 0.04, 0.14, j.x, j.y, j.z), cyl(0.008, 0.1, j.x, j.y + 0.04, j.z, 10), cyl(0.02, 0.03, j.x, j.y + 0.14, j.z, 12));
+  s.push(box(0.3, 0.02, 0.12, D.x - 0.25, 0.74, D.z + 0.1)); // laptop keyboard
+  const tool = tableArm(s, 0.85, -0.9);
+  // The link: dashes, two missing (lost packets, marked with ticks), then a solid recovered run.
+  const a = v(j.x, j.y + 0.2, j.z);
+  const b = v(tool.x - 0.08, tool.y + 0.18, tool.z);
+  const at = (t: number) => a.clone().lerp(b, t).setY(a.y + (b.y - a.y) * t + 0.35 * Math.sin(Math.PI * t));
+  const n = 24;
+  for (let i = 0; i < n; i++) {
+    const t0 = i / n;
+    const t1 = (i + 0.55) / n;
+    if (t0 >= 0.62) w.push(...at(t0).toArray(), ...at((i + 1) / n).toArray()); // mended: continuous
+    else if (i === 9 || i === 12) {
+      const m = at((i + 0.3) / n);
+      w.push(m.x, m.y - 0.03, m.z, m.x, m.y + 0.03, m.z); // a lost command: a tick, no dash
+    } else w.push(...at(t0).toArray(), ...at(t1).toArray());
+  }
+  return { solids: s, wires: w };
+}
+
+/**
+ * waveSLAM: a mobile robot with a Lidar puck and two mmWave radios on a mast, and dashed signal rays
+ * from one radio bouncing off the glass wall (+x) back to the other. Front +x.
+ */
+function waveSlam(): ModelParts {
+  const s: THREE.BufferGeometry[] = [];
+  const w: number[] = [];
+  const R = 0.06;
+  s.push(box(0.46, 0.16, 0.38, 0, 0.04, 0)); // base
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) s.push(axle(v(sx * 0.15, R, sz * 0.2), v(0, 0, 1), R, 0.04, 16));
+  s.push(box(0.36, 0.02, 0.3, 0, 0.2, 0)); // deck
+  s.push(cyl(0.05, 0.06, 0.1, 0.22, 0, 20)); // Lidar puck
+  s.push(box(0.03, 0.66, 0.03, -0.12, 0.22, 0)); // mast
+  const radio = (z: number) => {
+    s.push(box(0.03, 0.08, 0.12, -0.09, 0.82, z)); // radio, antenna face +x
+    return v(-0.07, 0.86, z);
+  };
+  const tx = radio(-0.09);
+  const rx = radio(0.09);
+  // Rays to the glass wall and back: the wall is 1.45 m along +x from here (ROOM.x1).
+  const hit = v(1.44, 0.98, -0.35);
+  const hit2 = v(1.44, 0.98, 0.35);
+  w.push(...dashed(tx, hit, 0.07, 0.05), ...dashed(hit, rx, 0.07, 0.05));
+  w.push(...dashed(tx, hit2, 0.07, 0.05), ...dashed(hit2, rx, 0.07, 0.05));
+  return { solids: s, wires: w };
+}
+
+/**
+ * 802.11bf passive sensing: two Wi-Fi access points on the back wall (-z) sensing a person across the
+ * corridor in front of them: dashed waves spread from each AP, and the person stands where they meet.
+ */
+function passiveSensing(): ModelParts {
+  const s: THREE.BufferGeometry[] = [];
+  const w: number[] = [];
+  const wallZ = -0.7; // back wall's inner face, from this position
+  const y = 0.95;
+  for (const x of [-0.55, 0.55]) {
+    s.push(box(0.2, 0.04, 0.035, x, y - 0.02, wallZ + 0.0175)); // AP body on the wall
+    for (const dx of [-0.07, 0.07]) s.push(cyl(0.006, 0.12, x + dx, y + 0.02, wallZ + 0.02, 8)); // antennas
+    for (const r of [0.35, 0.65, 0.95]) w.push(...dashedArc(x, y, wallZ, r, 0.2, Math.PI - 0.2));
+  }
+  // Person: legs, torso, arms, head; about 1.7 m tall, facing +x.
+  const P = v(0, 0, 0.55);
+  for (const dz of [-0.09, 0.09]) s.push(rod(v(P.x, 0, P.z + dz), v(P.x, 0.85, P.z + dz * 0.7), 0.055));
+  s.push(box(0.2, 0.55, 0.36, P.x, 0.85, P.z)); // torso
+  for (const dz of [-0.22, 0.22]) s.push(rod(v(P.x, 1.36, P.z + dz), v(P.x + 0.02, 0.82, P.z + dz * 1.05), 0.04));
+  s.push(cyl(0.04, 0.08, P.x, 1.4, P.z, 12));
+  s.push(new THREE.SphereGeometry(0.11, 16, 12).translate(P.x, 1.59, P.z)); // head
+  return { solids: s, wires: w };
+}
+
 export const MODELS: Record<RobotShape, () => ModelParts> = {
   box: () => ({ solids: [box(0.5, 0.8, 0.5)], wires: [] }),
   tiago,
@@ -564,4 +765,9 @@ export const MODELS: Record<RobotShape, () => ModelParts> = {
   'alfred-desk': alfredDesk,
   'puppet-setup': puppetSetup,
   'once-setup': onceSetup,
+  'd2d-delivery': d2dDelivery,
+  'digital-twin': digitalTwin,
+  'foreco-teleop': forecoTeleop,
+  'wave-slam': waveSlam,
+  'passive-sensing': passiveSensing,
 };

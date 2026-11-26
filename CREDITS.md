@@ -59,6 +59,10 @@ site). Banner images are loaded from cyphy.life, not copied into this repository
 
 Drawn in code for this site, modelled on the project images on cyphy.life:
 
+- Schematic setups for Milan's projects without lab hardware: the **D2D** delivery robots and route,
+  the **digital twin** arm, antenna and monitor, the **FoReCo** joystick desk and arm, the **waveSLAM**
+  robot and its rays, and the **802.11bf passive sensing** access points and person (generic, sizes
+  estimated).
 - The **ALFRED** desk, the **PUPPET** setup, the **ONCE** microwave cell, the **RODEO**
   station (desk, monitors, chair, WiBotic wireless charging station, from the lab's photos), and
   stand-ins for TIAGo, RODEO and the ALFRED arm (drawn only if their CAD files are missing).

@@ -18,6 +18,11 @@ const NAMES: Record<string, string> = {
   puppet: 'tiago',
   rodeo: 'panther-station',
   alfred: 'desk-widowx',
+  d2d: 'delivery-robots',
+  'digital-twin': 'arm-monitor',
+  foreco: 'joystick-arm',
+  'wave-slam': 'robot-rays',
+  'passive-sensing': 'wifi-person',
 };
 const INK = '#2a2c30';
 const VIEW_W = 1024; // SVG width in user units; PNGs scale from this
