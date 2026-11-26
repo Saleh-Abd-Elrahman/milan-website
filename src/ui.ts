@@ -10,6 +10,8 @@ export type Project = {
   blurb: string;
   links?: Partial<Record<LinkKind, Link>>;
   media?: { type: 'image' | 'video'; url: string };
+  /** YouTube videos, embedded in the card. */
+  videos?: { id: string; title: string }[];
   /** Where the project's robot stands. Without it the project is in the card cycle and list only. */
   robot?: {
     position: number[]; // [x, y, z] metres, the base of the robot
@@ -25,6 +27,24 @@ export const IDLE_CYCLE_MS = 6_000;
 /** What the view does when you let go after rotating: ease back to the isometric angle, or stay put. */
 export const RELEASE_DEFAULT: 'ease' | 'stay' = 'ease';
 const LINK_ORDER: LinkKind[] = ['page', 'publication', 'preprint', 'github', 'video'];
+
+/** Privacy-enhanced YouTube embed: no cookies until played, loaded only near the viewport, no autoplay. */
+export function youtubeEmbed(v: { id: string; title: string }): HTMLIFrameElement {
+  const f = document.createElement('iframe');
+  f.className = 'project-video';
+  f.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.id)}?rel=0`;
+  f.title = v.title;
+  f.loading = 'lazy';
+  f.allow = 'encrypted-media; picture-in-picture; fullscreen';
+  f.allowFullscreen = true;
+  f.referrerPolicy = 'strict-origin-when-cross-origin';
+  return f;
+}
+
+/** Short label for the project index: the name up to its first colon. */
+export function shortName(p: Project): string {
+  return p.name.split(':')[0].trim();
+}
 
 export function parseParams(search: string, ids: string[]) {
   const q = new URLSearchParams(search);
@@ -119,7 +139,14 @@ export function projectContent(p: Project, heading: 'h2' | 'h3', headingId?: str
     blurb.textContent = p.blurb;
     frag.append(blurb);
   }
+  if (withMedia) for (const v of p.videos ?? []) frag.append(youtubeEmbed(v));
   const links = LINK_ORDER.flatMap((k) => (p.links?.[k] ? [p.links[k]] : []));
+  // Without embeds (the list), every video still gets a link.
+  if (!withMedia) {
+    const extra = (p.videos ?? []).filter((v) => !links.some((l) => l.url.includes(v.id)));
+    const first = p.links?.video ? 2 : 1; // links.video counts as video 1
+    links.push(...extra.map((v, i) => ({ label: `Video ${i + first}`, url: `https://www.youtube.com/watch?v=${v.id}` })));
+  }
   if (links.length) {
     const ul = document.createElement('ul');
     ul.className = 'project-links';

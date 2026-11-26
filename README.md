@@ -27,6 +27,8 @@ Milan's intro text in `index.html` is a placeholder until Milan supplies it.
 - **Robots** are the click targets: blue lines on hover, bright blue while selected. Clicking one swaps
   the intro text for the project's card (media, date, NAME, blurb, links). Close it with ×, Esc, or a
   click on empty space. Keyboard: Tab reaches each robot, Enter opens its card.
+- **Project index:** pills under the intro open any project's card, including projects not drawn in
+  the scene yet.
 - **Phones:** the scene sits above the text.
 - **Deep links:** `?project=<id>` opens that project's card on load (for the QR code next to each robot),
   e.g. `/?project=puppet`. Selecting a project updates the URL. Unknown ids are ignored.
@@ -73,6 +75,8 @@ Edit `src/projects.json` (checked by `npm test` against `src/projects.schema.jso
 - `links`: any of `page`, `publication`, `preprint`, `github`, `video`, each `{ "label", "url" }` with
   an https URL.
 - `media` (optional): `{ "type": "image" | "video", "url" }`, an https URL or a file in `public/media/`.
+- `videos` (optional): `[{ "id", "title" }]`, YouTube video ids embedded in the card
+  (youtube-nocookie, lazy-loaded, no autoplay); the list view shows them as links instead.
 - `robot` (optional): where the project's robot stands. Without it the project is in the card cycle
   and the list, but not in the scene.
   - `position`: `[x, y, z]` metres (edit mode prints these).

@@ -31,6 +31,19 @@
           "url": { "type": "string", "pattern": "^(https://|media/)", "description": "https URL, or a file in public/media/" }
         }
       },
+      "videos": {
+        "type": "array",
+        "description": "YouTube videos embedded in the card (youtube-nocookie, lazy, no autoplay).",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "title"],
+          "properties": {
+            "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{11}$", "description": "YouTube video id." },
+            "title": { "type": "string", "minLength": 1, "description": "The video's title, for the embed's accessible name." }
+          }
+        }
+      },
       "robot": {
         "type": "object",
         "additionalProperties": false,

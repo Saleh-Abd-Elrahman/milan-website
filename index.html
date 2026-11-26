@@ -32,7 +32,7 @@
       #stage { position: relative; height: 100dvh; min-width: 0; }
       #stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
       #labels { position: absolute; inset: 0; pointer-events: none; }
-      #side { padding: 24px 0; }
+      #side { padding: 24px 0; max-height: 100dvh; overflow-y: auto; box-sizing: border-box; }
       body.list #app { display: none; }
 
       #intro h1 { font-size: clamp(2rem, 3.6vw, 4.2rem); line-height: 1.05; letter-spacing: -0.02em; margin: 0 0 0.4em; font-weight: 800; }
@@ -53,6 +53,9 @@
       .project-links a { display: inline-block; padding: 8px 14px; border: 1.5px solid var(--ink); border-radius: 999px;
         color: var(--ink); text-decoration: none; font-weight: 600; font-size: 0.85rem; }
       .project-links a:hover { border-color: var(--blue); color: var(--blue); }
+      #project-index .project-links { margin: 0; max-width: 36rem; }
+      .project-video { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; border: 0; margin: 1em 0 0;
+        border-radius: 6px; background: #e6e8ea; }
 
       /* Invisible keyboard/touch target on each robot; shows a ring only when focused from the keyboard. */
       .robot-target { pointer-events: auto; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
@@ -70,7 +73,7 @@
       @media (max-width: 800px) {
         #app { grid-template-columns: 1fr; align-items: start; align-content: start; padding: 0; gap: 0; }
         #stage { height: auto; aspect-ratio: 4 / 3; max-height: 60dvh; }
-        #side { padding: 8px 16px 32px; }
+        #side { padding: 8px 16px 32px; max-height: none; overflow: visible; }
         #card { max-width: none; }
       }
     </style>
@@ -85,7 +88,8 @@
           <!-- PLACEHOLDER: Milan's intro. Replace with text Milan supplies; don't invent a bio. -->
           <p>[Intro from Milan goes here.]</p>
           <p>Research projects, drawn in the CyPhy Life lab at IE University.</p>
-          <p class="hint">Click a robot to see its project.</p>
+          <p class="hint">Click a robot to see its project, or pick one here:</p>
+          <nav id="project-index" aria-label="All projects"><ul class="project-links"></ul></nav>
         </div>
         <article id="card" aria-labelledby="card-title" hidden>
           <button class="close" type="button" aria-label="Close project">×</button>

@@ -7,7 +7,7 @@ import { buildRoom, type Style } from './room';
 import { createTruss } from './truss';
 import { CAD_FILES, createRobot, finalParts, initialParts, type Robot } from './robots';
 import {
-  IDLE_CYCLE_MS, IDLE_TIMEOUT_MS, createIdle, formatPoint, parseParams, projectContent, type Project,
+  IDLE_CYCLE_MS, IDLE_TIMEOUT_MS, createIdle, formatPoint, parseParams, projectContent, shortName, type Project,
 } from './ui';
 
 // Isometric view: camera at the +x/+z corner looking down at 35.3°, no perspective.
@@ -148,13 +148,29 @@ function init3D(renderer: THREE.WebGLRenderer) {
       $('#card-body').replaceChildren(content);
       if (opts.focus) $('#card-title').focus();
     } else if (opts.focus && previous) {
-      targets.get(previous.id)?.focus();
+      (targets.get(previous.id) ?? indexLinks.get(previous.id))?.focus();
     }
     const q = new URLSearchParams(location.search);
     if (p) q.set('project', p.id);
     else q.delete('project');
     history.replaceState(null, '', `${location.pathname}${q.size ? `?${q}` : ''}`);
     refresh();
+  }
+  // Project index under the intro: every project, including those not drawn in the scene yet.
+  const indexLinks = new Map<string, HTMLAnchorElement>();
+  for (const p of projects) {
+    const a = document.createElement('a');
+    a.href = `?project=${p.id}`;
+    a.textContent = shortName(p);
+    a.addEventListener('click', (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // let new-tab clicks through
+      e.preventDefault();
+      select(p, { focus: true });
+    });
+    const li = document.createElement('li');
+    li.append(a);
+    $('#project-index ul').append(li);
+    indexLinks.set(p.id, a);
   }
   card.querySelector('.close')!.addEventListener('click', (e) => select(null, { focus: (e as MouseEvent).detail === 0 }));
   window.addEventListener('keydown', (e) => {

@@ -24,7 +24,8 @@ visitors, collaborators and reviewers looking at Milan's work. Solo repo.
     - Passive sensing: https://arxiv.org/pdf/2507.22591
 - Content comes only from these links and from cyphy.life; don't invent details.
 - How the 5 new projects appear in the scene is still to be discussed with the user. Until then they
-  are cards and list entries only.
+  are cards, list entries and project-index pills only (ids: d2d, digital-twin, foreco, wave-slam,
+  passive-sensing). The D2D paper's real title is "Edge robotics: are we ready?".
 - Same style and rules as cyphy-life-3d (see its CLAUDE.md): true-size machines with padded hit boxes,
   `?project=<id>` deep links, phone + lab-screen layouts, list fallback, scan never committed or shipped.
 - Hosting: not decided; keep the build static.
@@ -69,4 +70,5 @@ visitors, collaborators and reviewers looking at Milan's work. Solo repo.
 
 ## Current state
 - 2026-11-26: created; scaffolded from cyphy-life-3d 3dbc9f3, rebranded, trimmed to rodeo, once,
-  alfred, puppet (dropped djesthesia, itrash, game, botzo models, icons, credits). New projects: job 2.
+  alfred, puppet (dropped djesthesia, itrash, game, botzo models, icons, credits). Added the 5 new
+  projects as cards with YouTube embeds, plus a project index under the intro.

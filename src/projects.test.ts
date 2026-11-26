@@ -9,6 +9,14 @@ describe('projects.json', () => {
     expect(validate(projects), JSON.stringify(validate.errors, null, 2)).toBe(true);
   });
 
+  it('accepts a project with no robot position, and checks video ids', () => {
+    const validate = new Ajv().compile(schema);
+    const minimal = { id: 'x', name: 'X', blurb: '' };
+    expect(validate([minimal])).toBe(true);
+    expect(validate([{ ...minimal, videos: [{ id: 'DwsewsDLQuA', title: 'Demo' }] }])).toBe(true);
+    expect(validate([{ ...minimal, videos: [{ id: 'https://youtu.be/DwsewsDLQuA', title: 'Demo' }] }])).toBe(false);
+  });
+
   it('has unique ids', () => {
     const ids = projects.map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);

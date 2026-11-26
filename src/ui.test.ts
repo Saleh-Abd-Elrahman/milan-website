@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { RELEASE_DEFAULT, createIdle, formatPoint, modelUrl, parseParams } from './ui';
+import { RELEASE_DEFAULT, createIdle, formatPoint, modelUrl, parseParams, shortName } from './ui';
 
 describe('parseParams', () => {
   const ids = ['a', 'b'];
@@ -19,6 +19,13 @@ describe('modelUrl', () => {
   it('returns null when no model is named or the file is missing, so the shape is drawn', () => {
     expect(modelUrl(undefined, available)).toBeNull();
     expect(modelUrl('gone.glb', available)).toBeNull();
+  });
+});
+
+describe('shortName', () => {
+  it('uses the name up to its first colon for the project index', () => {
+    expect(shortName({ id: 'f', name: 'FoReCo: Forecast-based recovery', blurb: '' })).toBe('FoReCo');
+    expect(shortName({ id: 'w', name: 'Passive sensing', blurb: '' })).toBe('Passive sensing');
   });
 });
 

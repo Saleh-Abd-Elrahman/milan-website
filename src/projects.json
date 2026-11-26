@@ -127,5 +127,95 @@
       "rotation": 90,
       "shape": "once-setup"
     }
+  },
+  {
+    "id": "d2d",
+    "name": "Edge robotics: are we ready?",
+    "date": "05-2022",
+    "blurb": "An analysis and experimental evaluation of edge and fog computing for robotics. In a delivery application with two mobile robots, using real-time radio information available at the edge improved the robots' coordination and range.",
+    "links": {
+      "publication": {
+        "label": "Paper",
+        "url": "https://www.sciencedirect.com/science/article/pii/S2352864822000888"
+      },
+      "video": {
+        "label": "Video",
+        "url": "https://www.youtube.com/watch?v=fyA7UKe494A"
+      }
+    },
+    "videos": [
+      {
+        "id": "fyA7UKe494A",
+        "title": "5G-CORAL Fog Assisted Robotics"
+      },
+      {
+        "id": "zzjxDSLGdas",
+        "title": "5G-CORAL: Fog Assisted Robotics Demo"
+      }
+    ]
+  },
+  {
+    "id": "digital-twin",
+    "name": "Digital twin: robot arm over 5G",
+    "date": "12-2020",
+    "blurb": "A digital twin demo shown at the first technical review of the 5G-DIVE project.",
+    "links": {
+      "video": {
+        "label": "Video",
+        "url": "https://www.youtube.com/watch?v=MIvcJWb0YVE"
+      }
+    },
+    "videos": [
+      {
+        "id": "MIvcJWb0YVE",
+        "title": "Digital Twin Demo - First Technical Review 5G-DIVE"
+      }
+    ]
+  },
+  {
+    "id": "foreco",
+    "name": "FoReCo: Forecast-based recovery for real-time remote control of robotic manipulators",
+    "date": "08-2022",
+    "blurb": "FoReCo recovers control commands lost over the wireless link when a robot arm is controlled remotely, using an ML model trained on real-world data, so the arm keeps moving smoothly despite packet losses. The demo won the ACM SIGCOMM 2022 Student Research Competition award.",
+    "links": {
+      "publication": {
+        "label": "Paper",
+        "url": "https://dl.acm.org/doi/pdf/10.1145/3546037.3546047"
+      },
+      "video": {
+        "label": "Video",
+        "url": "https://www.youtube.com/watch?v=DwsewsDLQuA"
+      }
+    },
+    "videos": [
+      {
+        "id": "DwsewsDLQuA",
+        "title": "Demo: FoReCo - Forecast-based Recovery mechanism for real-time Remote control of robot manipulators"
+      }
+    ]
+  },
+  {
+    "id": "wave-slam",
+    "name": "waveSLAM: Indoor mapping with off-the-shelf millimeter-wave self-sensing",
+    "date": "12-2023",
+    "blurb": "waveSLAM is a low-cost mobile robot system that adds off-the-shelf mmWave communication radios to Lidar to map indoor spaces with low visibility or glass and mirror walls. The radios estimate angle and distance by bouncing their signals off the surroundings.",
+    "links": {
+      "preprint": {
+        "label": "Pre-print",
+        "url": "https://arxiv.org/pdf/2312.07192"
+      }
+    }
+  },
+  {
+    "id": "passive-sensing",
+    "name": "802.11bf multiband passive sensing: Reusing Wi-Fi signaling for sensing",
+    "date": "07-2025",
+    "blurb": "A passive sensing system that combines channel state information from sub-7 GHz and mmWave IEEE 802.11bf Wi-Fi signals to detect human presence, movement and activity indoors, with 95 to 100% accuracy in experiments.",
+    "links": {
+      "preprint": {
+        "label": "Pre-print",
+        "url": "https://arxiv.org/pdf/2507.22591"
+      }
+    }
   }
 ]
