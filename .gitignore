@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.tsbuildinfo
+
+# Caches
+.vite/
+.eslintcache
+coverage/
+
+# Raw PolyCAM exports (large, not privacy-checked)
+scans/raw/
+
+# Secrets
+.env*
+
+# OS / editors
+.DS_Store
+*.swp
+.vscode/
+.idea/
+
+# Agent handoffs
+.handoff/
+
+# Processed scan: a local tracing reference only, never committed or shipped.
+scans/lab.glb
+
+# Output of the paprika3d test tool
+paprika3d/
+geo.js
+
+# Python
+__pycache__/
