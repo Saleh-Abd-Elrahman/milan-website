@@ -67,6 +67,5 @@ Drawn in code for this site, modelled on the project images on cyphy.life:
   station (desk, monitors, chair, WiBotic wireless charging station, from the lab's photos), and
   stand-ins for TIAGo, RODEO and the ALFRED arm (drawn only if their CAD files are missing).
 - Generic versions of commercial devices, not manufacturer CAD (none is redistributable): a
-  Kodak mini projector, motion-capture cameras at about the size of an OptiTrack Prime body, and a
-  WiBotic charger enclosure.
+  Kodak mini projector and a WiBotic charger enclosure.
   Brand names are trademarks of their owners.

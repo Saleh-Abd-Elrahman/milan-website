@@ -4,7 +4,6 @@ import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import projectsData from './projects.json';
 import { buildRoom, type Style } from './room';
-import { createTruss } from './truss';
 import { CAD_FILES, createRobot, finalParts, initialParts, type Robot } from './robots';
 import {
   IDLE_CYCLE_MS, IDLE_TIMEOUT_MS, createIdle, formatPoint, parseParams, projectContent, shortName, type Project,
@@ -71,15 +70,12 @@ function init3D(renderer: THREE.WebGLRenderer) {
     paper: 0xffffff,
     side: 0xe8eaed,
     ink: 0x2a2c30,
-    tape: 0xa3a7ad,
     linewidth: baseLinewidth,
   };
 
   const scene = new THREE.Scene();
   scene.background = background;
   const lab = buildRoom(style);
-  const truss = createTruss(style);
-  lab.add(truss.group);
   scene.add(lab);
 
   // Units are metres, y up, floor at 0, in the scan's frame (see src/room.ts).
@@ -91,10 +87,6 @@ function init3D(renderer: THREE.WebGLRenderer) {
   const refresh = () => {
     for (const [id, r] of robots) r.setState(id === selected?.id ? 'selected' : id === hovered ? 'hover' : 'idle');
     renderer.domElement.style.cursor = hovered ? 'pointer' : '';
-    const focused = robots.get(hovered ?? selected?.id ?? '');
-    const bounds = new THREE.Box3();
-    focused?.root.children.forEach((c) => c.name !== 'hit' && bounds.expandByObject(c)); // drawn parts, not the padded hit box
-    truss.focus(focused ? bounds : null);
   };
 
   for (const p of projects) {
@@ -375,7 +367,6 @@ function init3D(renderer: THREE.WebGLRenderer) {
     }
     controls.update();
     updateLineScale();
-    truss.update(camera, dt);
     renderer.render(scene, camera);
     labels.render(scene, camera);
   });

@@ -31,6 +31,8 @@ visitors, collaborators and reviewers looking at Milan's work. Solo repo.
   `?project=<id>` deep links, phone + lab-screen layouts, list fallback, scan never committed or shipped.
 - Hosting: not decided; keep the build static.
 - Milan's intro in `index.html` is a marked placeholder until Milan supplies the text.
+- No OptiTrack truss, cameras or floor-tape arena here (removed 2026-11-26 at the user's request);
+  don't port them back from cyphy-life-3d.
 
 ## Style and scene rules (from cyphy-life-3d)
 - Grey page, white solids, thin dark lines, diorama slab, fixed isometric orthographic view that turns

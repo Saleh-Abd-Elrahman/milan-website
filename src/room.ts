@@ -13,7 +13,6 @@ export type Style = {
   paper: number; // solid faces
   side: number; // slab sides
   ink: number; // edges
-  tape: number; // floor markings
   linewidth: number; // device pixels
 };
 
@@ -67,9 +66,6 @@ export const CUBES_TOP = CUBES.kick + 2 * CUBES.cube + CUBES.t; // height of the
     }
   }
 }
-
-// Tape on the floor around the OptiTrack tracked area: 4.5 × 7.65 m, centred in the room.
-export const ARENA = { x0: -5.45, x1: -0.95, z0: -6.775, z1: 0.875 };
 
 export function boxGeometry([a, b, c, d, h, y = 0]: Box): THREE.BufferGeometry {
   return new THREE.BoxGeometry(c - a, h, d - b).translate((a + c) / 2, y + h / 2, (b + d) / 2);
@@ -144,7 +140,7 @@ export function drawLines(positions: number[], color: number, width: number) {
   return new LineSegments2(geometry, new LineMaterial({ color, linewidth: width }));
 }
 
-/** The static lab: slab, walls, furniture and floor tape. */
+/** The static lab: slab, walls and furniture. */
 export function buildRoom(style: Style) {
   const group = new THREE.Group();
 
@@ -162,8 +158,5 @@ export function buildRoom(style: Style) {
   solids.faces.name = 'room-faces';
   group.add(solids.group);
 
-  const y = 0.002;
-  const { x0: a, x1: b, z0: c, z1: d } = ARENA;
-  group.add(drawLines([a, y, c, b, y, c, b, y, c, b, y, d, b, y, d, a, y, d, a, y, d, a, y, c], style.tape, style.linewidth));
   return group;
 }
