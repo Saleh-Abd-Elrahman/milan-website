@@ -33,8 +33,10 @@ visitors, collaborators and reviewers looking at Milan's work. Solo repo.
   `?project=<id>` deep links, phone + lab-screen layouts, list fallback, scan never committed or shipped.
 - Hosting: not decided; keep the build static.
 - Milan's intro in `index.html` is a marked placeholder until Milan supplies the text.
-- No OptiTrack truss, cameras or floor-tape arena here (removed 2026-11-26 at the user's request);
-  don't port them back from cyphy-life-3d.
+- No OptiTrack truss, cameras, floor-tape arena (removed 2026-11-26) or cube shelving along the left
+  wall (removed 2026-11-27) here, at the user's request; don't port them back from cyphy-life-3d.
+- Layout (2026-11-27): 3 columns × 3 rows, each setup with ≥ 0.9 m clear floor around its hit box.
+  waveSLAM must stay at x = -1.0 (its rays end on the glass wall); passive sensing needs the back wall.
 
 ## Style and scene rules (from cyphy-life-3d)
 - Grey page, white solids, thin dark lines, diorama slab, fixed isometric orthographic view that turns
