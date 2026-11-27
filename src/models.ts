@@ -488,6 +488,15 @@ function onceSetup(): ModelParts {
 // code-built from spec-sheet sizes, and furniture from the video frames (estimates).
 // Links, routes and signals are static dashed lines (nothing moves, so reduced motion needs nothing).
 
+/** Capsule (rounded rod) from a to b: smooth, so only its outline is drawn. */
+function capsule(a: V3, b: V3, r: number): THREE.BufferGeometry {
+  const dir = b.clone().sub(a);
+  const g = new THREE.CapsuleGeometry(r, Math.max(1e-3, dir.length()), 4, 14);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, dir.normalize()));
+  const m = a.clone().add(b).multiplyScalar(0.5);
+  return g.translate(m.x, m.y, m.z);
+}
+
 /** Dashed line from a to b: `dash` long pieces with `gap` between them, as wire segments. */
 function dashed(a: V3, b: V3, dash = 0.08, gap = 0.06): number[] {
   const len = a.distanceTo(b);
@@ -733,15 +742,19 @@ function forecoTeleop(): ModelParts {
  */
 function waveSlam(): ModelParts {
   const radios = [-0.14, 0.14].map((z) => place(wap60g(), [0.02, TB2_TOP, z], 0));
+  // RF absorber (Fig. 3): two pyramid-foam blocks back to back between the radios, each a 20 mm base
+  // with 3 × 4 square pyramids (40 mm base, 50 mm tall) pointing out at a radio. Sizes from the photo.
   const absorber: THREE.BufferGeometry[] = [];
+  const [P, H, B] = [0.04, 0.05, 0.02]; // pyramid base, pyramid height, backing thickness
   for (const sz of [-1, 1]) {
-    absorber.push(box(0.12, 0.2, 0.025, 0, TB2_TOP, sz * 0.0125)); // backing
-    for (let k = 0; k < 4; k++) {
-      const shape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(0.05, 0.0225), new THREE.Vector2(0, 0.045)]);
-      const wedge = new THREE.ExtrudeGeometry(shape, { depth: 0.12, bevelEnabled: false })
-        .rotateY(-Math.PI / 2).translate(0.06, 0, 0); // prism along x, pointing +z, base at z = 0
-      wedge.scale(1, 1, sz).translate(0, TB2_TOP + 0.005 + k * 0.048, sz * 0.025);
-      absorber.push(wedge);
+    absorber.push(box(3 * P, 4 * P, B, 0, TB2_TOP, sz * (B / 2)));
+    for (let col = 0; col < 3; col++) {
+      for (let row = 0; row < 4; row++) {
+        const pyramid = new THREE.ConeGeometry(P / Math.SQRT2, H, 4, 1).rotateY(Math.PI / 4) // square base
+          .rotateX((sz * Math.PI) / 2) // point along ±z
+          .translate((col - 1) * P, TB2_TOP + (row + 0.5) * P, sz * (B + H / 2));
+        absorber.push(pyramid);
+      }
     }
   }
   const kit = [...radios.flatMap((r) => r.solids), ...absorber, ...rplidarA2(0.03, TB2_MIDDLE, 0), box(0.09, 0.02, 0.06, -0.04, TB2_BOTTOM, 0.05)];
@@ -782,12 +795,30 @@ function passiveSensing(): ModelParts {
     const half = Math.min(0.7, Math.asin(Math.min(1, 1.25 / r)));
     w.push(...dashedArc(c.x, c.y, c.z, r, Math.PI / 2 - half, Math.PI / 2 + half));
   }
-  // Person walking along the corridor, facing +x, about 1.7 m tall.
+  // Person walking along the corridor (+x), about 1.7 m: rounded limbs so the outline reads at scale.
   const P = v(0.05, 0, -0.1);
-  for (const dz of [-0.09, 0.09]) s.push(rod(v(P.x, 0, P.z + dz), v(P.x, 0.85, P.z + dz * 0.7), 0.055));
-  s.push(box(0.2, 0.55, 0.36, P.x, 0.85, P.z));
-  for (const dz of [-0.22, 0.22]) s.push(rod(v(P.x, 1.36, P.z + dz), v(P.x + 0.02, 0.82, P.z + dz * 1.05), 0.04));
-  s.push(cyl(0.04, 0.08, P.x, 1.4, P.z, 12), new THREE.SphereGeometry(0.11, 16, 12).translate(P.x, 1.59, P.z));
+  const at = (x: number, y: number, z: number) => v(P.x + x, y, P.z + z);
+  const stride = [
+    [0.17, -0.08],
+    [-0.15, 0.08],
+  ]; // [foot x, side z]: left foot forward, right foot back
+  for (const [fx, z] of stride) {
+    const hip = at(0, 0.88, z * 1.1);
+    const knee = at(fx * 0.55, 0.47, z);
+    const ankle = at(fx, 0.08, z);
+    s.push(capsule(hip, knee, 0.06), capsule(knee, ankle, 0.05), capsule(ankle, at(fx + 0.12, 0.04, z), 0.04)); // thigh, shin, foot
+  }
+  s.push(new THREE.CapsuleGeometry(0.1, 0.36, 4, 16).scale(0.95, 1, 1.55).translate(P.x, 1.12, P.z)); // torso and hips
+  for (const [hx, z] of [
+    [-0.14, -0.21],
+    [0.13, 0.21],
+  ]) {
+    const shoulder = at(0, 1.27, z * 0.85);
+    const elbow = at(hx * 0.5, 1.1, z * 1.05);
+    s.push(capsule(shoulder, elbow, 0.042), capsule(elbow, at(hx, 0.86, z * 1.05), 0.036)); // arms swing against the legs
+  }
+  s.push(capsule(at(0, 1.42, 0), at(0.01, 1.5, 0), 0.045)); // neck
+  s.push(new THREE.SphereGeometry(0.1, 20, 14).scale(1, 1.15, 0.92).translate(P.x + 0.01, 1.6, P.z)); // head
   // Passive station: light stand with the antennas and the wAP 60G, cabinet with B210 and laptop.
   const T = v(0, 0, 1.3);
   s.push(cyl(0.014, 2.35, T.x, 0.35, T.z, 12));
