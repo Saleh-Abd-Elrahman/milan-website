@@ -23,9 +23,11 @@ visitors, collaborators and reviewers looking at Milan's work. Solo repo.
     - Self sensing: https://arxiv.org/pdf/2312.07192
     - Passive sensing: https://arxiv.org/pdf/2507.22591
 - Content comes only from these links and from cyphy.life; don't invent details.
-- The 5 new projects (ids: d2d, digital-twin, foreco, wave-slam, passive-sensing) are drawn as
-  schematic code-built setups the user picked (2026-11-26), with static dashed links/routes/rays; all
-  sizes are estimates. Video cards show thumbnails; the player loads only on click (idle mode never
+- The 5 new projects (ids: d2d, digital-twin, foreco, wave-slam, passive-sensing) are drawn with
+  their real hardware (2026-11-27), identified from the papers and the videos' frames: TurtleBot 2 and
+  Niryo One as official CAD (Niryo is GPL v3, a separate data file), the rest code-built at spec-sheet
+  size; the user's picked concepts stay as static dashed links/routes/rays. Passive sensing's real
+  setup is one AP site (Turris Omnia + wAP 60G) facing a receiver on a stand, not two APs on a wall. Video cards show thumbnails; the player loads only on click (idle mode never
   loads one). The D2D paper's real title is "Edge robotics: are we ready?".
 - Same style and rules as cyphy-life-3d (see its CLAUDE.md): true-size machines with padded hit boxes,
   `?project=<id>` deep links, phone + lab-screen layouts, list fallback, scan never committed or shipped.
@@ -75,4 +77,5 @@ visitors, collaborators and reviewers looking at Milan's work. Solo repo.
 - 2026-11-26: created; scaffolded from cyphy-life-3d 3dbc9f3, rebranded, trimmed to rodeo, once,
   alfred, puppet (dropped djesthesia, itrash, game, botzo models, icons, credits). Added the 5 new
   projects as cards with YouTube embeds, plus a project index under the intro; then drew all 5 in
-  the scene and switched embeds to click-to-load thumbnails.
+  the scene and switched embeds to click-to-load thumbnails. 2026-11-27: removed the truss; redrew
+  the 5 with real hardware.

@@ -18,11 +18,11 @@ const NAMES: Record<string, string> = {
   puppet: 'tiago',
   rodeo: 'panther-station',
   alfred: 'desk-widowx',
-  d2d: 'delivery-robots',
-  'digital-twin': 'arm-monitor',
-  foreco: 'joystick-arm',
-  'wave-slam': 'robot-rays',
-  'passive-sensing': 'wifi-person',
+  d2d: 'turtlebots-parcel',
+  'digital-twin': 'niryo-cpe-screen',
+  foreco: 'niryo-joystick-table',
+  'wave-slam': 'turtlebot-wap60g',
+  'passive-sensing': 'turris-wap60g-stand',
 };
 const INK = '#2a2c30';
 const VIEW_W = 1024; // SVG width in user units; PNGs scale from this

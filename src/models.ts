@@ -483,8 +483,9 @@ function onceSetup(): ModelParts {
 }
 
 // ---------------------------------------------------------------------------------------------------
-// Milan's projects without lab hardware of their own. Generic, code-built and schematic: the papers
-// don't give the robots' models or sizes, so all sizes below are estimates at plausible true size.
+// Milan's projects, drawn from the hardware in their papers and videos (sources in CREDITS.md):
+// TurtleBot 2 (Kobuki + hexagon plates) and Niryo One are official CAD; the smaller devices are
+// code-built from spec-sheet sizes, and furniture from the video frames (estimates).
 // Links, routes and signals are static dashed lines (nothing moves, so reduced motion needs nothing).
 
 /** Dashed line from a to b: `dash` long pieces with `gap` between them, as wire segments. */
@@ -513,173 +514,296 @@ function dashedArc(cx: number, y: number, cz: number, r: number, a0: number, a1:
   return out;
 }
 
-/** Small table with a desktop arm reaching forward (+x), its gripper at the returned tool point. */
-function tableArm(s: THREE.BufferGeometry[], x: number, z: number, top = 0.74): V3 {
-  s.push(...table(0.6, 0.6, top, x, z));
-  const b = v(x - 0.12, top, z);
-  const joints = [v(b.x, top + 0.02, b.z), v(b.x, top + 0.16, b.z), v(b.x + 0.06, top + 0.42, b.z), v(b.x + 0.3, top + 0.36, b.z), v(b.x + 0.34, top + 0.2, b.z)];
-  s.push(cyl(0.06, 0.02, b.x, top, b.z, 20), cyl(0.045, 0.14, b.x, top + 0.02, b.z, 20)); // base and turret
-  const r = [0.04, 0.035, 0.03, 0.025];
-  joints.slice(1).forEach((j, i) => {
-    if (i) s.push(link(joints[i], j, r[i]));
-    s.push(axle(j, v(0, 0, 1), r[i] + 0.008, 0.07, 16)); // joint
-  });
-  const tool = joints[joints.length - 1];
-  s.push(box(0.05, 0.03, 0.07, tool.x, tool.y - 0.04, tool.z)); // gripper palm
-  for (const dz of [-0.022, 0.022]) s.push(box(0.012, 0.05, 0.012, tool.x, tool.y - 0.09, tool.z + dz));
-  return tool;
+/** Dashed arc from a to b, bowed `lift` metres upwards in the middle. */
+function dashedBow(a: V3, b: V3, lift: number, n = 24): number[] {
+  const at = (t: number) => a.clone().lerp(b, t).setY(a.y + (b.y - a.y) * t + lift * Math.sin(Math.PI * t));
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) out.push(...at(i / n).toArray(), ...at((i + 0.55) / n).toArray());
+  return out;
 }
 
-/** Monitor on a foot, its screen facing +x, centred on (x, z) at desk height `top`. Returns the screen centre. */
-function monitor(s: THREE.BufferGeometry[], x: number, z: number, top: number, w = 0.6, h = 0.36): V3 {
-  s.push(box(0.18, 0.015, 0.22, x, top, z), box(0.03, 0.14, 0.05, x - 0.02, top + 0.015, z));
-  s.push(box(0.03, h, w, x, top + 0.12, z));
-  return v(x + 0.016, top + 0.12 + h / 2, z);
+/** Box with rounded vertical edges (w along x, d along z), standing on y0. */
+function roundedBox(w: number, h: number, d: number, r: number, x = 0, y0 = 0, z = 0) {
+  const s = new THREE.Shape();
+  const [a, b] = [w / 2 - r, d / 2 - r];
+  s.moveTo(-a, -d / 2).lineTo(a, -d / 2).absarc(a, -b, r, -Math.PI / 2, 0, false).lineTo(w / 2, b)
+    .absarc(a, b, r, 0, Math.PI / 2, false).lineTo(-a, d / 2).absarc(-a, b, r, Math.PI / 2, Math.PI, false)
+    .lineTo(-w / 2, -b).absarc(-a, -b, r, Math.PI, Math.PI * 1.5, false);
+  return new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: 4 }).rotateX(-Math.PI / 2).translate(x, y0, z);
+}
+
+const TB2_TOP = 0.41; // TurtleBot 2 top plate's upper face (turtlebot_description hexagons stack)
+const TB2_MIDDLE = 0.204; // middle plate's upper face
+const TB2_BOTTOM = 0.147; // bottom plate's upper face
+
+/** Code stand-in for the TurtleBot 2 file: Kobuki base, three hexagon plates, poles. Front +x. */
+function turtlebot2Standin(): ModelParts {
+  const s = [cyl(0.176, 0.1, 0, 0.01, 0, 32)];
+  for (const y of [TB2_BOTTOM, TB2_MIDDLE, TB2_TOP]) s.push(cyl(0.17, 0.006, 0, y - 0.006, 0, 6));
+  for (const a of [0.5, 2.6, 3.7, 5.8]) s.push(cyl(0.006, TB2_TOP - 0.11, 0.13 * Math.cos(a), 0.11, 0.13 * Math.sin(a), 8));
+  return { solids: s, wires: [] };
+}
+
+/** A TurtleBot 2 (official CAD) at `at`, turned `deg`, carrying `extra` (code-built, robot frame). */
+function turtlebot2(at: [number, number, number], deg: number, extra: THREE.BufferGeometry[]): CadSlot {
+  const standin = turtlebot2Standin();
+  return {
+    file: 'turtlebot2.glb',
+    position: at,
+    rotation: deg,
+    withCad: { solids: extra, wires: [] },
+    fallback: place({ solids: [...standin.solids, ...extra.map((g) => g.clone())], wires: [] }, at, deg),
+    crease: 45,
+  };
+}
+
+/** Slamtec RPLIDAR A2 (Ø76 × 41 mm): fixed base and spinning cap. Base on y0. */
+const rplidarA2 = (x: number, y0: number, z: number) => [cyl(0.038, 0.018, x, y0, z, 24), cyl(0.035, 0.023, x, y0 + 0.018, z, 24)];
+
+/**
+ * MikroTik wAP 60G (185 × 85 × 30 mm) with its upper cover off, as in the papers' photos: white stand
+ * and lower housing, the bare board with the 60 GHz array, the heatsink on top. Array face +x, base y = 0.
+ */
+function wap60g(): ModelParts {
+  return {
+    solids: [
+      box(0.07, 0.012, 0.09, -0.01, 0, 0), // stand
+      box(0.03, 0.09, 0.085, 0, 0.012, 0), // lower housing
+      box(0.004, 0.06, 0.08, 0.006, 0.102, 0), // bare board (array side)
+      box(0.024, 0.03, 0.075, -0.004, 0.162, 0), // heatsink
+    ],
+    wires: [0.012, 0.177, -0.03, 0.012, 0.177, 0.03, 0.012, 0.185, -0.03, 0.012, 0.185, 0.03], // heatsink fins
+  };
+}
+
+/** Wired Xbox 360 pad (about 155 × 105 × 60 mm): body, two grips, sticks. Front (the cable end) -z. */
+function gamepad(): THREE.BufferGeometry[] {
+  return [
+    roundedBox(0.11, 0.035, 0.06, 0.02, 0, 0.01, -0.005), // body
+    rod(v(-0.04, 0.025, 0.0), v(-0.06, 0.02, 0.05), 0.022), // grips
+    rod(v(0.04, 0.025, 0.0), v(0.06, 0.02, 0.05), 0.022),
+    cyl(0.011, 0.012, -0.03, 0.045, -0.01, 12), // left stick
+    cyl(0.011, 0.012, 0.015, 0.045, 0.012, 12), // right stick
+  ];
+}
+
+/** Laptop open towards +z (screen at the back, -z): w wide. Base on y0, centred on (x, z). */
+function laptop(x: number, y0: number, z: number, w = 0.36, d = 0.25): THREE.BufferGeometry[] {
+  const screen = box(w, d, 0.008, 0, 0, 0).rotateX(-0.25).translate(x, y0 + 0.02, z - d / 2);
+  return [box(w, 0.02, d, x, y0, z), screen];
+}
+
+/** Niryo One gripper (not in the official arm files): palm and two fingers along `dir` from `hand`. */
+function niryoGripper(hand: V3, dir: V3): THREE.BufferGeometry[] {
+  const d = dir.clone().normalize();
+  const palm = hand.clone().addScaledVector(d, 0.025);
+  const tip = hand.clone().addScaledVector(d, 0.075);
+  const side = new THREE.Vector3(0, 0, 1);
+  return [
+    new THREE.BoxGeometry(0.05, 0.03, 0.06).lookAt(d).translate(palm.x, palm.y, palm.z),
+    link(palm.clone().addScaledVector(side, 0.018), tip.clone().addScaledVector(side, 0.012), 0.01, 0.012),
+    link(palm.clone().addScaledVector(side, -0.018), tip.clone().addScaledVector(side, -0.012), 0.01, 0.012),
+  ];
+}
+// Where the hand ends in scans/cad/niryo-one.glb (pose joint_2 -0.5, joint_3 0.4, joint_5 -1.0).
+const NIRYO_HAND = v(0.327, 0.358, 0);
+const NIRYO_DIR = v(0.454, -0.891, 0);
+
+/** Niryo One (official CAD) standing at `at` on a table, turned `deg`; front (its reach) +x. */
+function niryoOne(at: [number, number, number], deg: number): CadSlot {
+  const gripper = niryoGripper(NIRYO_HAND, NIRYO_DIR);
+  // Stand-in from the URDF lengths: base, shoulder, upper arm, forearm to the hand.
+  const sh = v(0, 0.183, 0);
+  const el = v(-0.07, 0.38, 0);
+  const standin: ModelParts = {
+    solids: [box(0.16, 0.1, 0.18), cyl(0.06, 0.08, 0, 0.1, 0, 20), link(sh, el, 0.06), link(el, NIRYO_HAND, 0.045), ...gripper.map((g) => g.clone())],
+    wires: [],
+  };
+  return { file: 'niryo-one.glb', position: at, rotation: deg, withCad: { solids: gripper, wires: [] }, fallback: place(standin, at, deg), crease: 50 };
 }
 
 /**
- * D2D (Edge robotics): two small delivery robots on a dashed route between two drop points on the
- * floor (taped squares, a parcel on one). The paper's demo used two mobile robots; their type isn't
- * given here, so these are generic. Centre of the route at the origin.
+ * D2D (Edge robotics, 5G-CORAL demo): two Kobuki TurtleBot 2s, each with an RPLIDAR A2, a laptop on
+ * the lower deck and two Wi-Fi antennas, driving side by side with one parcel laid across both top
+ * plates, on a straight dashed route from the storehouse (parcels waiting) to the recipient's drop point.
  */
 function d2dDelivery(): ModelParts {
   const s: THREE.BufferGeometry[] = [];
   const w: number[] = [];
   const y = 0.003;
-  const A = v(-0.9, y, -1.4);
-  const corner = v(-0.9, y, 1.4);
-  const B = v(0.9, y, 1.4);
-  for (const p of [A, B]) {
-    w.push(...rect(p.x - 0.3, p.z - 0.3, p.x + 0.3, p.z + 0.3, y)); // drop point
-    w.push(...wire([[p.x - 0.18, y, p.z - 0.18], [p.x + 0.18, y, p.z + 0.18]]), ...wire([[p.x - 0.18, y, p.z + 0.18], [p.x + 0.18, y, p.z - 0.18]]));
-  }
-  s.push(box(0.26, 0.2, 0.2, B.x, 0, B.z)); // parcel waiting at B
-  w.push(...wire([[B.x - 0.13, 0.2, B.z], [B.x + 0.13, 0.2, B.z]])); // tape on the parcel
-  w.push(...dashed(v(A.x, y, A.z + 0.3), v(corner.x, y, corner.z), 0.12, 0.08), ...dashed(corner, v(B.x - 0.3, y, B.z), 0.12, 0.08));
-  // A robot: wheeled base with a cargo box and a short sensor mast, front +x before turning.
-  const robot = (x: number, z: number, deg: number) => {
-    const r: ModelParts = { solids: [], wires: [] };
-    const R = 0.06;
-    r.solids.push(box(0.5, 0.14, 0.34, 0, 0.05, 0)); // base
-    r.solids.push(box(0.4, 0.2, 0.3, -0.03, 0.19, 0)); // cargo box
-    r.wires.push(...wire([[-0.23, 0.39, 0], [0.17, 0.39, 0]])); // lid seam
-    r.solids.push(cyl(0.012, 0.16, 0.18, 0.39, 0, 10), cyl(0.035, 0.03, 0.18, 0.55, 0, 16)); // mast and sensor
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) r.solids.push(axle(v(sx * 0.17, R, sz * 0.18), v(0, 0, 1), R, 0.04, 16));
-    const placed = place(r, [x, 0, z], deg);
-    s.push(...placed.solids);
-    w.push(...placed.wires);
-  };
-  robot(A.x, -0.2, -90); // heading +z along the first leg
-  robot(-0.05, B.z, 0); // heading +x along the second
-  return { solids: s, wires: w };
+  const kit = () => [
+    ...rplidarA2(0.02, TB2_MIDDLE, 0),
+    box(0.26, 0.022, 0.2, -0.03, TB2_BOTTOM, 0), // laptop, closed, on the lower deck
+    cyl(0.005, 0.11, -0.1, TB2_TOP, 0.12, 8), cyl(0.005, 0.11, -0.1, TB2_TOP, -0.12, 8), // Wi-Fi antennas
+  ];
+  const zRobots = -0.45;
+  const cad = [turtlebot2([-0.19, 0, zRobots], -90, kit()), turtlebot2([0.19, 0, zRobots], -90, kit())];
+  s.push(box(0.65, 0.33, 0.35, 0, TB2_TOP, zRobots)); // the parcel across both robots
+  w.push(-0.325, TB2_TOP + 0.33, zRobots, 0.325, TB2_TOP + 0.33, zRobots); // tape seam
+  // Storehouse (start) and recipient (end): taped squares; parcels waiting at the storehouse.
+  const [A, B] = [v(0, y, -1.75), v(0, y, 1.75)];
+  for (const p of [A, B]) w.push(...rect(p.x - 0.45, p.z - 0.45, p.x + 0.45, p.z + 0.45, y));
+  w.push(...wire([[B.x - 0.25, y, B.z - 0.25], [B.x + 0.25, y, B.z + 0.25]]), ...wire([[B.x - 0.25, y, B.z + 0.25], [B.x + 0.25, y, B.z - 0.25]]));
+  s.push(box(0.5, 0.3, 0.32, A.x - 0.05, 0, A.z), box(0.4, 0.25, 0.3, A.x + 0.02, 0.3, A.z + 0.01));
+  w.push(...dashed(v(0, y, A.z + 0.45), v(0, y, B.z - 0.45), 0.14, 0.09));
+  return { solids: s, wires: w, cad };
 }
 
 /**
- * Digital twin of an arm over 5G (5G-DIVE demo): the arm on a table with a 5G antenna, and a dashed
- * radio link to a monitor that shows the arm's outline (its twin). Monitor at the back (-z).
+ * Digital twin over 5G (5G-DIVE demo at 5TONIC): a Niryo One on a small grey table with the Huawei 5G
+ * CPE Pro beside it (its 5G link), an Xbox pad and the red cube to pick; behind, a black wire-mesh
+ * panel on castors with the screen showing the arm's twin in CoppeliaSim. Front (viewer side) +x.
  */
 function digitalTwin(): ModelParts {
   const s: THREE.BufferGeometry[] = [];
   const w: number[] = [];
-  tableArm(s, 0, 0.7);
-  // 5G antenna on the table's back corner: a mast with a flat panel.
-  const ant = v(-0.22, 0.74, 0.92);
-  s.push(cyl(0.01, 0.32, ant.x, ant.y, ant.z, 10), box(0.03, 0.16, 0.08, ant.x, ant.y + 0.32, ant.z));
-  // Desk with the monitor, screen facing +x (towards the view).
-  s.push(...table(0.6, 0.8, 0.74, 0, -0.7));
-  const c = monitor(s, -0.12, -0.7, 0.74);
-  // The twin on screen: the arm's outline as line work on the screen face.
-  const o = (dy: number, dz: number) => [c.x, c.y + dy, c.z + dz];
-  w.push(...wire([o(-0.13, -0.12), o(-0.13, -0.04), o(-0.08, -0.04), o(-0.08, -0.08), o(0.09, -0.04), o(0.06, 0.1), o(-0.04, 0.13)]));
-  w.push(...wire([o(-0.13, -0.16), o(-0.13, 0.0)])); // its table
-  // Radio link from the antenna to the monitor, arcing over the gap.
-  const top = v(ant.x, ant.y + 0.48, ant.z);
-  const mid = v(-0.15, 1.35, 0.1);
-  const end = v(c.x - 0.04, c.y + 0.22, c.z);
-  w.push(...dashed(top, mid, 0.06, 0.05), ...dashed(mid, end, 0.06, 0.05));
-  return { solids: s, wires: w };
+  const top = 0.75;
+  s.push(...table(0.6, 0.8, top));
+  const cad = [niryoOne([-0.06, top, 0.15], 0)];
+  s.push(roundedBox(0.099, 0.215, 0.107, 0.03, 0.0, top, -0.27)); // Huawei 5G CPE Pro
+  s.push(...gamepad().map((g) => g.rotateY(Math.PI / 2).translate(0.13, top, -0.08)));
+  s.push(box(0.03, 0.03, 0.03, 0.2, top, 0.2)); // red cube
+  // Wire-mesh panel: frame, grid, shelf, castors; screen on it.
+  const px = -0.42;
+  const [H, W] = [1.8, 1.0];
+  for (const z of [-W / 2, W / 2]) s.push(box(0.03, H, 0.03, px, 0.08, z));
+  for (const y of [0.08, 0.08 + H]) s.push(box(0.03, 0.03, W, px, y - 0.015, 0));
+  for (let z = -W / 2 + 0.1; z < W / 2 - 0.01; z += 0.1) w.push(px, 0.1, z, px, 0.08 + H - 0.02, z);
+  for (let y = 0.2; y < 0.08 + H; y += 0.1) w.push(px, y, -W / 2, px, y, W / 2);
+  for (const z of [-W / 2, W / 2]) s.push(cyl(0.03, 0.05, px, 0.02, z, 12), box(0.3, 0.03, 0.04, px, 0.05, z));
+  s.push(box(0.15, 0.02, 0.6, px + 0.09, 1.12, 0)); // shelf
+  const tv = { x: px + 0.04, y: 1.3, w: 0.72, h: 0.42 };
+  s.push(box(0.04, tv.h, tv.w, tv.x, tv.y, 0));
+  // The twin on screen: the arm's outline in the simulator.
+  const f = tv.x + 0.021;
+  const o = (dy: number, dz: number) => [f, tv.y + dy, dz];
+  w.push(...wire([o(0.06, -0.2), o(0.06, 0.2)])); // its table
+  w.push(...wire([o(0.06, -0.06), o(0.1, -0.06), o(0.1, -0.03), o(0.22, -0.05), o(0.3, 0.04), o(0.24, 0.1), o(0.2, 0.1)]));
+  // 5G link: from the CPE up and over to the screen (the twin runs on the edge server, over 5G).
+  w.push(...dashedBow(v(0.0, top + 0.24, -0.27), v(tv.x + 0.03, tv.y + tv.h, -0.25), 0.45, 18));
+  return { solids: s, wires: w, cad };
 }
 
 /**
- * FoReCo: a joystick on a desk controlling an arm across the room over a lossy wireless link. The
- * dashed link is broken (missing commands) part-way, then mended (recovered) as a solid run to the arm.
- * Desk at the front left (+z, -x), arm at the back right.
+ * FoReCo (SIGCOMM '22 demo): one white table. From the left: the wired Xbox 360 pad, the edge PC, the
+ * Netgear switch and the Linksys WAP300N access point, the yellow block and place markers, the fog PC,
+ * and the Niryo One at the right end. The link from pad to arm is dashed, broken part-way (lost
+ * commands, marked with ticks) and then solid (recovered by FoReCo). Front (operator side) +z.
  */
 function forecoTeleop(): ModelParts {
   const s: THREE.BufferGeometry[] = [];
   const w: number[] = [];
-  const D = v(-0.75, 0, 0.95);
-  s.push(...desk(0.9, 0.6, 0.74).map((g) => g.translate(D.x, 0, D.z)));
-  // Joystick: base, stick and knob.
-  const j = v(D.x + 0.15, 0.74, D.z);
-  s.push(box(0.12, 0.04, 0.14, j.x, j.y, j.z), cyl(0.008, 0.1, j.x, j.y + 0.04, j.z, 10), cyl(0.02, 0.03, j.x, j.y + 0.14, j.z, 12));
-  s.push(box(0.3, 0.02, 0.12, D.x - 0.25, 0.74, D.z + 0.1)); // laptop keyboard
-  const tool = tableArm(s, 0.85, -0.9);
-  // The link: dashes, two missing (lost packets, marked with ticks), then a solid recovered run.
-  const a = v(j.x, j.y + 0.2, j.z);
-  const b = v(tool.x - 0.08, tool.y + 0.18, tool.z);
-  const at = (t: number) => a.clone().lerp(b, t).setY(a.y + (b.y - a.y) * t + 0.35 * Math.sin(Math.PI * t));
+  const top = 0.74;
+  s.push(...table(1.6, 0.8, top));
+  const arm = { x: 0.62, z: -0.12 };
+  const cad = [niryoOne([arm.x, top, arm.z], -90)]; // facing the operator side (+z), as in the video
+  const pad = v(-0.6, top, 0.22);
+  s.push(...gamepad().map((g) => g.rotateY(0.3).translate(pad.x, top, pad.z)));
+  s.push(box(0.22, 0.07, 0.2, -0.45, top, -0.2)); // edge PC
+  s.push(box(0.16, 0.03, 0.1, -0.02, top, -0.26)); // switch
+  s.push(box(0.17, 0.035, 0.15, 0.0, top, 0.12)); // access point
+  for (const dx of [-0.05, 0.05]) s.push(cyl(0.006, 0.11, dx, top + 0.035, 0.06, 8)); // its antennas
+  s.push(box(0.025, 0.05, 0.025, 0.28, top, 0.15), box(0.02, 0.003, 0.12, 0.33, top, 0.2)); // block, strip
+  s.push(box(0.22, 0.07, 0.2, 0.28, top, -0.22)); // fog PC
+  for (const dx of [0.12, 0.2]) s.push(box(0.03, 0.004, 0.03, arm.x + dx, top, arm.z + 0.3)); // place markers
+  // Pad cable to the edge PC.
+  w.push(...wire([[pad.x, top + 0.02, pad.z - 0.04], [pad.x + 0.05, top + 0.005, pad.z - 0.2], [-0.45, top + 0.03, -0.1]]));
+  // The link: dashes, two missing (lost commands), then a solid recovered run to the gripper.
+  const hand = NIRYO_HAND.clone().add(NIRYO_DIR.clone().multiplyScalar(0.06));
+  const a = v(pad.x, top + 0.12, pad.z);
+  const b = v(arm.x, top + hand.y + 0.05, arm.z + hand.x);
+  const at = (t: number) => a.clone().lerp(b, t).setY(a.y + (b.y - a.y) * t + 0.4 * Math.sin(Math.PI * t));
   const n = 24;
   for (let i = 0; i < n; i++) {
     const t0 = i / n;
-    const t1 = (i + 0.55) / n;
-    if (t0 >= 0.62) w.push(...at(t0).toArray(), ...at((i + 1) / n).toArray()); // mended: continuous
+    if (t0 >= 0.62) w.push(...at(t0).toArray(), ...at((i + 1) / n).toArray());
     else if (i === 9 || i === 12) {
       const m = at((i + 0.3) / n);
-      w.push(m.x, m.y - 0.03, m.z, m.x, m.y + 0.03, m.z); // a lost command: a tick, no dash
-    } else w.push(...at(t0).toArray(), ...at(t1).toArray());
+      w.push(m.x, m.y - 0.03, m.z, m.x, m.y + 0.03, m.z);
+    } else w.push(...at(t0).toArray(), ...at((i + 0.55) / n).toArray());
   }
-  return { solids: s, wires: w };
+  return { solids: s, wires: w, cad };
 }
 
 /**
- * waveSLAM: a mobile robot with a Lidar puck and two mmWave radios on a mast, and dashed signal rays
- * from one radio bouncing off the glass wall (+x) back to the other. Front +x.
+ * waveSLAM: the paper's prototype. A Kobuki TurtleBot 2 with an RPLiDAR A2 on the middle plate, a
+ * Raspberry Pi on the lower deck, and on the top plate two MikroTik wAP 60G radios (covers off) at
+ * either end, facing the same way (+x), with black pyramid RF absorber between them. Dashed rays leave
+ * one radio, bounce off the glass wall and return to the other.
  */
 function waveSlam(): ModelParts {
-  const s: THREE.BufferGeometry[] = [];
-  const w: number[] = [];
-  const R = 0.06;
-  s.push(box(0.46, 0.16, 0.38, 0, 0.04, 0)); // base
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) s.push(axle(v(sx * 0.15, R, sz * 0.2), v(0, 0, 1), R, 0.04, 16));
-  s.push(box(0.36, 0.02, 0.3, 0, 0.2, 0)); // deck
-  s.push(cyl(0.05, 0.06, 0.1, 0.22, 0, 20)); // Lidar puck
-  s.push(box(0.03, 0.66, 0.03, -0.12, 0.22, 0)); // mast
-  const radio = (z: number) => {
-    s.push(box(0.03, 0.08, 0.12, -0.09, 0.82, z)); // radio, antenna face +x
-    return v(-0.07, 0.86, z);
-  };
-  const tx = radio(-0.09);
-  const rx = radio(0.09);
-  // Rays to the glass wall and back: the wall is 1.45 m along +x from here (ROOM.x1).
-  const hit = v(1.44, 0.98, -0.35);
-  const hit2 = v(1.44, 0.98, 0.35);
-  w.push(...dashed(tx, hit, 0.07, 0.05), ...dashed(hit, rx, 0.07, 0.05));
-  w.push(...dashed(tx, hit2, 0.07, 0.05), ...dashed(hit2, rx, 0.07, 0.05));
-  return { solids: s, wires: w };
+  const radios = [-0.14, 0.14].map((z) => place(wap60g(), [0.02, TB2_TOP, z], 0));
+  const absorber: THREE.BufferGeometry[] = [];
+  for (const sz of [-1, 1]) {
+    absorber.push(box(0.12, 0.2, 0.025, 0, TB2_TOP, sz * 0.0125)); // backing
+    for (let k = 0; k < 4; k++) {
+      const shape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(0.05, 0.0225), new THREE.Vector2(0, 0.045)]);
+      const wedge = new THREE.ExtrudeGeometry(shape, { depth: 0.12, bevelEnabled: false })
+        .rotateY(-Math.PI / 2).translate(0.06, 0, 0); // prism along x, pointing +z, base at z = 0
+      wedge.scale(1, 1, sz).translate(0, TB2_TOP + 0.005 + k * 0.048, sz * 0.025);
+      absorber.push(wedge);
+    }
+  }
+  const kit = [...radios.flatMap((r) => r.solids), ...absorber, ...rplidarA2(0.03, TB2_MIDDLE, 0), box(0.09, 0.02, 0.06, -0.04, TB2_BOTTOM, 0.05)];
+  const cad = [turtlebot2([0, 0, 0], 0, kit)];
+  const w = radios.flatMap((r) => r.wires);
+  // Rays: the glass wall's inner face is 2.35 m along +x from this position (ROOM.x1).
+  const tx = v(0.05, TB2_TOP + 0.13, -0.14);
+  const rx = v(0.05, TB2_TOP + 0.13, 0.14);
+  for (const z of [-0.32, 0.32]) {
+    const hit = v(2.34, 0.96, z);
+    w.push(...dashed(tx, hit, 0.07, 0.05), ...dashed(hit, rx, 0.07, 0.05));
+  }
+  return { solids: [], wires: w, cad };
 }
 
 /**
- * 802.11bf passive sensing: two Wi-Fi access points on the back wall (-z) sensing a person across the
- * corridor in front of them: dashed waves spread from each AP, and the person stands where they meet.
+ * 802.11bf passive sensing (corridor scenario): on the back wall (-z), the access-point site, a
+ * Turris Omnia (5 GHz) with a MikroTik wAP 60G (60 GHz, cover off) on top; across the corridor the
+ * passive station, a tall light stand with the USRP B210's two 5 GHz antennas and a second wAP 60G,
+ * beside a grey cabinet holding the B210 and the laptop. Dashed waves sweep ±40° from the APs over
+ * the person walking between them.
  */
 function passiveSensing(): ModelParts {
   const s: THREE.BufferGeometry[] = [];
   const w: number[] = [];
-  const wallZ = -0.7; // back wall's inner face, from this position
-  const y = 0.95;
-  for (const x of [-0.55, 0.55]) {
-    s.push(box(0.2, 0.04, 0.035, x, y - 0.02, wallZ + 0.0175)); // AP body on the wall
-    for (const dx of [-0.07, 0.07]) s.push(cyl(0.006, 0.12, x + dx, y + 0.02, wallZ + 0.02, 8)); // antennas
-    for (const r of [0.35, 0.65, 0.95]) w.push(...dashedArc(x, y, wallZ, r, 0.2, Math.PI - 0.2));
+  const wallZ = -1.7; // back wall's inner face, from this position
+  // AP site on a wall shelf.
+  const apY = 0.9;
+  s.push(box(0.32, 0.02, 0.2, 0, apY, wallZ + 0.1), link(v(0, apY, wallZ + 0.01), v(0, apY - 0.12, wallZ + 0.01), 0.03, 0.02));
+  s.push(box(0.19, 0.04, 0.135, 0, apY + 0.02, wallZ + 0.1)); // Turris Omnia
+  for (const dx of [-0.07, 0, 0.07]) s.push(cyl(0.006, 0.17, dx, apY + 0.06, wallZ + 0.04, 8)); // its antennas
+  const apWap = place(wap60g(), [0, apY + 0.06, wallZ + 0.12], -90); // array facing +z
+  s.push(...apWap.solids);
+  w.push(...apWap.wires);
+  // Waves: 60 GHz sweep, ±40° (clipped to stay inside the room).
+  const c = v(0, apY + 0.16, wallZ + 0.14);
+  for (const r of [0.5, 1.0, 1.5, 2.0, 2.5, 3.0]) {
+    const half = Math.min(0.7, Math.asin(Math.min(1, 1.25 / r)));
+    w.push(...dashedArc(c.x, c.y, c.z, r, Math.PI / 2 - half, Math.PI / 2 + half));
   }
-  // Person: legs, torso, arms, head; about 1.7 m tall, facing +x.
-  const P = v(0, 0, 0.55);
+  // Person walking along the corridor, facing +x, about 1.7 m tall.
+  const P = v(0.05, 0, -0.1);
   for (const dz of [-0.09, 0.09]) s.push(rod(v(P.x, 0, P.z + dz), v(P.x, 0.85, P.z + dz * 0.7), 0.055));
-  s.push(box(0.2, 0.55, 0.36, P.x, 0.85, P.z)); // torso
+  s.push(box(0.2, 0.55, 0.36, P.x, 0.85, P.z));
   for (const dz of [-0.22, 0.22]) s.push(rod(v(P.x, 1.36, P.z + dz), v(P.x + 0.02, 0.82, P.z + dz * 1.05), 0.04));
-  s.push(cyl(0.04, 0.08, P.x, 1.4, P.z, 12));
-  s.push(new THREE.SphereGeometry(0.11, 16, 12).translate(P.x, 1.59, P.z)); // head
+  s.push(cyl(0.04, 0.08, P.x, 1.4, P.z, 12), new THREE.SphereGeometry(0.11, 16, 12).translate(P.x, 1.59, P.z));
+  // Passive station: light stand with the antennas and the wAP 60G, cabinet with B210 and laptop.
+  const T = v(0, 0, 1.3);
+  s.push(cyl(0.014, 2.35, T.x, 0.35, T.z, 12));
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * 2 * Math.PI + 0.5;
+    s.push(rod(v(T.x, 0.6, T.z), v(T.x + 0.45 * Math.cos(a), 0, T.z + 0.45 * Math.sin(a)), 0.01));
+  }
+  s.push(box(0.3, 0.02, 0.02, T.x, 2.7, T.z)); // antenna bar
+  for (const dx of [-0.13, 0.13]) s.push(cyl(0.007, 0.2, T.x + dx, 2.5, T.z, 8));
+  const staWap = place(wap60g(), [0, 2.1, T.z - 0.03], 90); // array facing -z, at the APs
+  s.push(...staWap.solids, box(0.04, 0.02, 0.06, 0, 2.08, T.z - 0.02));
+  w.push(...staWap.wires);
+  s.push(box(0.42, 0.85, 0.45, 0.35, 0, T.z + 0.2)); // grey cabinet
+  s.push(...laptop(0.3, 0.85, T.z + 0.2));
+  s.push(box(0.16, 0.04, 0.1, 0.48, 0.85, T.z + 0.05)); // USRP B210
+  w.push(...wire([[T.x + 0.13, 2.5, T.z], [T.x + 0.2, 1.6, T.z + 0.05], [0.4, 0.89, T.z + 0.05]])); // antenna cable
   return { solids: s, wires: w };
 }
 

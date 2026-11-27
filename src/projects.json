@@ -181,9 +181,9 @@
     ],
     "robot": {
       "position": [
-        -6.5,
+        -6.75,
         0,
-        -3.6
+        -3.5
       ],
       "shape": "digital-twin"
     }
@@ -211,9 +211,9 @@
     ],
     "robot": {
       "position": [
-        -1.85,
+        -2.0,
         0,
-        -0.1
+        0.5
       ],
       "shape": "foreco-teleop"
     }
@@ -231,9 +231,9 @@
     },
     "robot": {
       "position": [
-        -0.1,
+        -1.0,
         0,
-        -0.7
+        -0.9
       ],
       "shape": "wave-slam"
     }
@@ -252,9 +252,9 @@
     },
     "robot": {
       "position": [
-        -0.05,
+        -0.1,
         0,
-        -7.4
+        -6.4
       ],
       "shape": "passive-sensing"
     }

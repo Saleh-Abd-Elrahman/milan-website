@@ -9,11 +9,11 @@ angle and each object's orientation in the lab.
 | `puppet-tiago` | PUPPET | PAL Robotics TIAGo |
 | `rodeo-panther-station` | RODEO | Husarion Panther 2 with a Trossen ViperX 300S arm, docked at its WiBotic wireless charger beside the desk |
 | `alfred-desk-widowx` | ALFRED | Desk with a Trossen WidowX 250 arm holding a projector |
-| `d2d-delivery-robots` | D2D (Edge robotics) | Two delivery robots on a dashed route between drop points |
-| `digital-twin-arm-monitor` | Digital twin | Arm with a 5G antenna, linked to a monitor showing its outline |
-| `foreco-joystick-arm` | FoReCo | Joystick desk linked to an arm by a broken-then-mended dashed line |
-| `wave-slam-robot-rays` | waveSLAM | Mobile robot with Lidar and mmWave radios, rays to the glass wall |
-| `passive-sensing-wifi-person` | Passive sensing | Two Wi-Fi access points, sensing waves and a person |
+| `d2d-turtlebots-parcel` | D2D (Edge robotics) | Two Kobuki TurtleBot 2s carrying one parcel on a dashed route from the storehouse |
+| `digital-twin-niryo-cpe-screen` | Digital twin | Niryo One and Huawei 5G CPE on a table, linked to the screen showing its twin |
+| `foreco-niryo-joystick-table` | FoReCo | Xbox pad, PCs, switch, Wi-Fi AP and Niryo One on one table, with the broken-then-mended link |
+| `wave-slam-turtlebot-wap60g` | waveSLAM | TurtleBot 2 with RPLIDAR A2, two MikroTik wAP 60G and RF absorber, rays to the glass wall |
+| `passive-sensing-turris-wap60g-stand` | Passive sensing | Turris Omnia + wAP 60G on the wall, waves, a person, and the passive station on its stand |
 | `once-once-setup` | ONCE | Desk with an assistive arm, microwave and accessible control box |
 
 Each comes as `.svg` (vector, 1024 units wide) and as transparent PNGs `-1024.png` and `-2048.png`
@@ -54,5 +54,9 @@ commit and BSD 3-Clause license as the RODEO arm. Copyright (c) 2023, Trossen Ro
 re-posed, merged, simplified, drawn as a line illustration. The desk, monitor and projector are drawn
 in code.
 
-When sharing the TIAGo, RODEO or ALFRED files, include these credits and the license texts from
+The D2D and waveSLAM drawings include the TurtleBot 2 (Kobuki: BSD, Yujin Robot; plates: BSD
+3-Clause, Willow Garage/OSRF); the digital twin and FoReCo drawings include the Niryo One (GPL v3,
+Niryo). See `../CREDITS.md`.
+
+When sharing the TIAGo, RODEO, ALFRED, TurtleBot 2 or Niryo One files, include these credits and the license texts from
 `../LICENSES/`. Brand and product names are trademarks of their owners.

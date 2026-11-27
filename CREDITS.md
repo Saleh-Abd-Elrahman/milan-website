@@ -50,6 +50,49 @@ node scripts/cad/simplify.mjs raw.glb scans/cad/alfred-arm.glb
 (In zsh, write `${PKG}` with braces: `$PKG:shoulder` is read as a `:s` substitution.) The desk, monitor
 and the Kodak mini projector at the arm's tool are code-built (`src/models.ts`).
 
+## TurtleBot 2 (D2D, waveSLAM): `scans/cad/turtlebot2.glb`
+
+Kobuki base with the TurtleBot 2 "hexagons" plate stack (no camera), named in the D2D paper (Sec. 4.1)
+and the waveSLAM paper (Sec. IV, Fig. 3).
+
+- Base: yujinrobot/kobuki, package `kobuki_description`, commit 4f7f1bee,
+  https://github.com/yujinrobot/kobuki. Copyright (c) 2012 Yujin Robot and contributors. BSD License
+  ([LICENSES/BSD-Kobuki-Yujin-Robot.txt](LICENSES/BSD-Kobuki-Yujin-Robot.txt), from `kobuki_node/LICENSE`).
+- Plates and poles: turtlebot/turtlebot, package `turtlebot_description`, commit bd830d85,
+  https://github.com/turtlebot/turtlebot. Copyright (c) 2010-2013 Willow Garage, (c) 2013-2018 Open
+  Source Robotics Foundation. BSD 3-Clause ([LICENSES/BSD-3-Clause-TurtleBot.txt](LICENSES/BSD-3-Clause-TurtleBot.txt)).
+
+Modifications: a URDF including `kobuki.urdf.xacro` and `stack_hexagons` only, expanded with xacro
+(`$(find …)` replaced by local paths), merged, converted to glTF (Y-up, metres), materials removed,
+simplified with meshoptimizer from 28k to 8k triangles:
+
+```
+python scripts/cad/assemble_urdf.py raw.glb "tb2.urdf:kobuki_description=${KOBUKI},turtlebot_description=${TB}::0,0,0"
+node scripts/cad/simplify.mjs raw.glb scans/cad/turtlebot2.glb 0.3 0.002
+```
+
+The RPLIDAR A2, laptops, antennas, parcel, Raspberry Pi, wAP 60G radios and RF absorber on it are
+code-built (`src/models.ts`).
+
+## Niryo One (digital twin, FoReCo): `scans/cad/niryo-one.glb`
+
+Niryo One 6-axis arm (v2), named in the 5G-DIVE digital-twin paper (IEEE Access 2021, Sec. IV) and
+the FoReCo paper (arXiv 2205.04189, Sec. VI-A), and visible in both videos.
+
+- NiryoRobotics/niryo_one_ros, package `niryo_one_description`, commit e8a218cb,
+  https://github.com/NiryoRobotics/niryo_one_ros. Copyright Niryo. **GNU GPL v3**
+  ([LICENSES/GPL-3.0.txt](LICENSES/GPL-3.0.txt)).
+
+This file is a separate data file under the GPL v3 (the rest of the site is not). Modifications:
+posed (joint_2 -0.5, joint_3 0.4, joint_5 -1.0 rad), merged from the v2 Collada meshes, converted to
+glTF (Y-up, metres), materials removed, simplified with meshoptimizer from 130k to 16k triangles. The
+source is the package above plus these commands; the gripper (not in the package) is code-built:
+
+```
+python scripts/cad/assemble_urdf.py raw.glb "niryo.urdf:niryo_one_description=${PKG}:joint_2=-0.5,joint_3=0.4,joint_5=-1.0:0,0,0"
+node scripts/cad/simplify.mjs raw.glb scans/cad/niryo-one.glb 0.08 0.002
+```
+
 ## Project content and images
 
 Project names, dates, blurbs, links and banner images come from https://cyphy.life (the lab's own
@@ -59,10 +102,12 @@ site). Banner images are loaded from cyphy.life, not copied into this repository
 
 Drawn in code for this site, modelled on the project images on cyphy.life:
 
-- Schematic setups for Milan's projects without lab hardware: the **D2D** delivery robots and route,
-  the **digital twin** arm, antenna and monitor, the **FoReCo** joystick desk and arm, the **waveSLAM**
-  robot and its rays, and the **802.11bf passive sensing** access points and person (generic, sizes
-  estimated).
+- Devices in Milan's projects with no redistributable CAD, at their spec-sheet sizes: Slamtec
+  RPLIDAR A2 (Ø76 × 41 mm), MikroTik wAP 60G with its cover off (185 × 85 × 30 mm), Huawei 5G CPE Pro
+  (99 × 107 × 215 mm), Turris Omnia (190 × 135 × 40 mm), Ettus USRP B210, a Linksys WAP300N access
+  point, a Netgear desktop switch, Xbox 360 pads, small PCs and laptops; and, from the video frames
+  (sizes estimated), the tables, the 5TONIC wire-mesh panel and screen, the light stand, the RF
+  absorber, the parcels and the person.
 - The **ALFRED** desk, the **PUPPET** setup, the **ONCE** microwave cell, the **RODEO**
   station (desk, monitors, chair, WiBotic wireless charging station, from the lab's photos), and
   stand-ins for TIAGo, RODEO and the ALFRED arm (drawn only if their CAD files are missing).
