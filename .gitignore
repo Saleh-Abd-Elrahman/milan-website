@@ -34,3 +34,6 @@ geo.js
 
 # Python
 __pycache__/
+
+# Local agent notes
+CLAUDE.local.md
