@@ -16,7 +16,7 @@ export const STORY_SHAPES = new Set(['foreco-teleop', 'digital-twin']);
 const BLUE = 0x1769d1; // the site's highlight blue (--blue)
 const INK = 0x2a2c30;
 const PAPER = 0xffffff;
-const BLUE_LIGHT = 0xd5e5f8; // fill of the forecast packet
+const TRACE = 0x8f949b; // faint grey: the route the gripper has followed
 
 /**
  * Geometry drawn in `node`'s frame. `color` fixes its line colour (not highlighted with the robot);
@@ -52,6 +52,14 @@ function cross(s: number): ModelParts {
   const a = u.clone().add(V(0, 1, 0)).multiplyScalar(s / 2);
   const b = u.clone().sub(V(0, 1, 0)).multiplyScalar(s / 2);
   return { solids: [], wires: [...a.clone().negate().toArray(), ...a.toArray(), ...b.clone().negate().toArray(), ...b.toArray()] };
+}
+
+/** A dotted square facing the default view (same plane as `cross`), side s: a forecast waypoint. */
+function dottedSquare(s: number): ModelParts {
+  const u = V(1, 0, -1).normalize().multiplyScalar(s / 2);
+  const up = V(0, s / 2, 0);
+  const c = [u.clone().negate().sub(up), u.clone().sub(up), u.clone().add(up), u.clone().negate().add(up)];
+  return { solids: [], wires: c.flatMap((p, i) => dashed(p, c[(i + 1) % 4], s / 7, s / 7)) };
 }
 
 /** The Niryo One as seven link nodes under `root`, with the gripper on the hand; set(q) poses it. */
@@ -90,15 +98,9 @@ function shuttle(u: number, a: number, b: number) {
   const [from, to] = first ? [a, b] : [b, a];
   const { q, grip } = pickAndPlace(h, from, to);
   const tip = niryoTip(q);
-  const restAt = (az: number) => niryoTip(pickAndPlace(0.17, az, az).q).setY(0); // under the fingertips, on the table
-  const part = grip ? tip.setY(tip.y - 0.03) : restAt(h < 0.17 ? from : to);
-  return { q, part };
-}
-
-/** The path the fingertips trace over the table (arm frame), as a thin line just above it. */
-function tracedPath(a: number, b: number): number[] {
-  const pts = Array.from({ length: 61 }, (_, i) => niryoTip(pickAndPlace(0.34 + (i / 60) * 0.5, a, b).q).setY(0.002));
-  return pts.slice(1).flatMap((p, i) => [...pts[i].toArray(), ...p.toArray()]);
+  const restAt = (az: number) => niryoTip(pickAndPlace(0.2, az, az).q).setY(0); // under the fingertips, on the table
+  const part = grip ? tip.setY(tip.y - 0.03) : restAt(h < 0.21 ? from : to);
+  return { q, part, grip };
 }
 
 async function loadNiryo(files: Record<string, string>): Promise<THREE.BufferGeometry[][] | null> {
@@ -111,10 +113,13 @@ async function loadNiryo(files: Record<string, string>): Promise<THREE.BufferGeo
 }
 
 /**
- * FoReCo: command packets leave the joystick every 0.5 s, run by cable to the access point and over
- * Wi-Fi to the arm. Some are lost on the Wi-Fi leg (the packet breaks off, an x marks it); at that
- * moment a forecast packet (blue) appears on the arm's side and fills the gap, so the arm keeps moving
- * the block smoothly along its path on the table.
+ * FoReCo: the joystick sends a command packet every 0.4 s, by cable to the access point, then over
+ * Wi-Fi to the arm. Each packet that arrives is a waypoint: a small solid marker drops on the route
+ * ahead of the gripper and the gripper moves to it. When a packet is lost (an x on the link), no
+ * waypoint arrives; FoReCo forecasts it from the route's trend, a dotted blue square marks where, and
+ * the gripper moves there, then the route carries on with real waypoints. A faint trace shows the
+ * route, so real waypoints and forecast squares sit side by side along it. The route is a two-way pick
+ * and place of the yellow block, 20 waypoints per 8 s loop, 2 of them forecast.
  */
 function forecoStory(links: THREE.BufferGeometry[][]): Story {
   const root = new THREE.Group();
@@ -124,63 +129,102 @@ function forecoStory(links: THREE.BufferGeometry[][]): Story {
   armRoot.position.copy(arm);
   armRoot.rotation.y = THREE.MathUtils.degToRad(FORECO.armTurn);
   const rig = niryoRig(links, armRoot);
-  pieces.push(...rig.pieces, { node: armRoot, parts: { solids: [], wires: tracedPath(pick, place) } });
+  pieces.push(...rig.pieces);
   const block = node(armRoot);
   pieces.push({ node: block, parts: { solids: [new THREE.BoxGeometry(0.025, 0.05, 0.025).translate(0, 0.025, 0)], wires: [] } });
 
-  // Packets are small light symbols; selecting the project zooms in on them (src/main.ts).
+  // The route: one waypoint (joint angles) per packet; a lost packet's waypoint is the forecast, a
+  // straight continuation of the last two (FoReCo forecasts lost commands from the recent ones).
+  const SPAWN = 0.4;
+  const N = Math.round(STORY_PERIOD / SPAWN); // 20 waypoints per loop
+  // Waypoints evenly spaced along the fingertips' path (so the swings get several, not one jump).
+  const dense = Array.from({ length: 801 }, (_, i) => i / 800);
+  const denseTips = dense.map((u) => niryoTip(shuttle(u % 1, pick, place).q));
+  const cum = [0];
+  for (let i = 1; i < dense.length; i++) cum.push(cum[i - 1] + denseTips[i].distanceTo(denseTips[i - 1]));
+  const uOf = Array.from({ length: N }, (_, k) => {
+    const s = (k / N) * cum[cum.length - 1];
+    const i = cum.findIndex((c) => c >= s);
+    return i <= 0 ? 0 : dense[i - 1] + ((s - cum[i - 1]) / (cum[i] - cum[i - 1] || 1)) * (dense[i] - dense[i - 1]);
+  });
+  // One lost packet per swing, mid-swing, so the forecast visibly continues the trend.
+  const nearest = (u: number) => uOf.reduce((best, v, k) => (Math.abs(v - u) < Math.abs(uOf[best] - u) ? k : best), 0);
+  const LOST = new Set([nearest(0.26), nearest(0.76)]);
+  const planned = uOf.map((u) => shuttle(u, pick, place).q);
+  const prev = (k: number) => planned[(k + N) % N];
+  const waypoints = planned.map((q, k) => (LOST.has(k) ? q.map((_, i) => 2 * prev(k - 1)[i] - prev(k - 2)[i]) : q));
+  armRoot.updateMatrix();
+  const tips = waypoints.map((q) => niryoTip(q).applyMatrix4(armRoot.matrix)); // in the setup's frame, so marks face the view
+  pieces.push({ node: root, parts: { solids: [], wires: tips.flatMap((p, k) => [...p.toArray(), ...tips[(k + 1) % N].toArray()]) }, color: TRACE });
+  const SHOWN = 7; // waypoints kept on the route behind the gripper
+  const markers = Array.from({ length: SHOWN }, () => node(root));
+  for (const m of markers) pieces.push({ node: m, parts: { solids: [new THREE.BoxGeometry(0.014, 0.014, 0.014)], wires: [] }, fill: INK, color: INK });
+  const square = node(root);
+  pieces.push({ node: square, parts: dottedSquare(0.05), color: BLUE });
+
+  // The link: cable to the access point, then a dashed Wi-Fi arc to the arm; packets are small light dots.
   const start = V(pad.x, top + 0.06, pad.z);
   const end = V(arm.x, top + 0.18, arm.z);
   const arc = Array.from({ length: 13 }, (_, i) => {
     const f = i / 12;
     return ap.clone().lerp(end, f).setY(ap.y + (end.y - ap.y) * f + 0.32 * Math.sin(Math.PI * f));
   });
-  const route = [start, ...arc]; // cable to the access point, then over Wi-Fi to the arm
+  const link = [start, ...arc];
   pieces.push({ node: root, parts: { solids: [], wires: [...start.toArray(), ...ap.toArray(), ...arc.slice(1).flatMap((p, i) => dashed(arc[i], p, 0.05, 0.04))] } });
   const [leg1, leg2] = [start.distanceTo(ap), lengthOf(arc)];
   const [T1, T2] = [0.45, 0.65]; // seconds on the cable, on the Wi-Fi
-  const SPAWN = 0.5;
-  const LOST = new Set([3, 9, 13]); // of the 16 packets per loop
+  const TRAVEL = T1 + T2;
   const LOSS_AT = 0.45; // fraction of the Wi-Fi leg where a lost packet breaks off
   const dots = Array.from({ length: 4 }, () => node(root));
   for (const d of dots) pieces.push({ node: d, parts: ball(0.022), fill: PAPER, color: INK });
   const mark = node(root);
   pieces.push({ node: mark, parts: cross(0.07), color: INK });
-  const forecast = node(root);
-  pieces.push({ node: forecast, parts: ball(0.028), fill: BLUE_LIGHT, color: BLUE });
-  const lossPoint = along(route, leg1 + leg2 * LOSS_AT);
+  mark.position.copy(along(link, leg1 + leg2 * LOSS_AT));
+  const onLink = (tau: number) => (tau < T1 ? along(link, (tau / T1) * leg1) : along(link, leg1 + ((tau - T1) / T2) * leg2));
+  const wrap = (k: number) => ((k % N) + N) % N;
 
-  const at = (tau: number) => (tau < T1 ? along(route, (tau / T1) * leg1) : along(route, leg1 + ((tau - T1) / T2) * leg2));
   const update = (t: number) => {
     const time = ((t % STORY_PERIOD) + STORY_PERIOD) % STORY_PERIOD;
-    const { q, part } = shuttle(time / STORY_PERIOD, pick, place);
-    rig.set(q);
-    block.position.copy(part);
+    // Packets on the link.
+    const lostAt = T1 + T2 * LOSS_AT; // seconds after leaving the joystick
     for (const d of dots) d.visible = false;
-    mark.visible = forecast.visible = false;
-    const n = STORY_PERIOD / SPAWN;
     for (let back = 0; back < 3; back++) {
       const k = Math.floor(time / SPAWN) - back;
       const tau = time - k * SPAWN;
-      const id = (k + n) % n;
-      if (tau > T1 + T2) continue;
-      const lostAt = T1 + T2 * LOSS_AT;
-      if (LOST.has(id) && tau >= lostAt) {
-        mark.visible = tau < lostAt + 0.6;
-        mark.position.copy(lossPoint);
-        const f = (tau - lostAt) / 0.35; // the forecast runs the last 30 % of the leg in 0.35 s
-        if (f <= 1) {
-          forecast.visible = true;
-          forecast.position.copy(along(route, leg1 + leg2 * (0.7 + 0.3 * f)));
-        }
-        continue;
-      }
-      const d = dots[(id + 4) % 4];
+      if (tau > TRAVEL || (LOST.has(wrap(k)) && tau >= lostAt)) continue;
+      const d = dots[wrap(k) % dots.length];
       d.visible = true;
-      d.position.copy(at(tau));
+      d.position.copy(onLink(tau));
+    }
+    // A lost packet's x shows from where it broke off until about the gripper reaching the forecast.
+    mark.visible = [...LOST].some((k) => (((time - k * SPAWN - lostAt) % STORY_PERIOD) + STORY_PERIOD) % STORY_PERIOD < 1.0);
+    // Waypoint j arrived at j * SPAWN + TRAVEL; the gripper is on its way from waypoint j - 1 to j.
+    const j = Math.floor((time - TRAVEL) / SPAWN);
+    const f = (time - TRAVEL) / SPAWN - j;
+    const [qa, qb] = [waypoints[wrap(j - 1)], waypoints[wrap(j)]];
+    const q = qa.map((v, i) => v + (qb[i] - v) * f);
+    rig.set(q);
+    const [ua, ub0] = [uOf[wrap(j - 1)], uOf[wrap(j)]];
+    const ub = ub0 < ua ? ub0 + 1 : ub0;
+    const plan = shuttle((ua + (ub - ua) * f) % 1, pick, place);
+    block.position.copy(plan.grip ? niryoTip(q).setY(niryoTip(q).y - 0.03) : plan.part);
+    square.visible = false;
+    markers.forEach((m) => (m.visible = false));
+    for (let back = 0; back < SHOWN; back++) {
+      const k = wrap(j - back);
+      if (LOST.has(k)) {
+        square.visible = true;
+        square.position.copy(tips[k]);
+      } else {
+        const m = markers[k % SHOWN];
+        m.visible = true;
+        m.position.copy(tips[k]);
+      }
     }
   };
-  return { root, pieces, key: 3 * SPAWN + T1 + T2 * LOSS_AT + 0.12, update };
+  // Key frame: the gripper on its way to the first forecast square, the x still on the link.
+  const firstLost = Math.min(...LOST);
+  return { root, pieces, key: firstLost * SPAWN + TRAVEL + 0.2, update };
 }
 
 /**

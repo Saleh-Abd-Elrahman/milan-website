@@ -11,8 +11,8 @@ describe('Niryo One kinematics', () => {
     expect(up.y).toBeCloseTo(0.13, 2);
   });
 
-  it('loops: the cycle ends where it starts, and turns to the place azimuth', () => {
-    expect(pickAndPlace(1, 0.6, -0.6).q).toEqual(pickAndPlace(0, 0.6, -0.6).q);
-    expect(pickAndPlace(0.67, 0.6, -0.6).q[0]).toBeCloseTo(-0.6, 5);
+  it('ends where the way back starts, so two chain into a loop without a jump', () => {
+    expect(pickAndPlace(1, 0.6, -0.6).q).toEqual(pickAndPlace(0, -0.6, 0.6).q);
+    expect(pickAndPlace(0.7, 0.6, -0.6).q[0]).toBeCloseTo(-0.6, 5);
   });
 });

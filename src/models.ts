@@ -677,8 +677,8 @@ export const FORECO = {
   top: 0.74,
   arm: v(0.62, 0.74, -0.12), // Niryo base
   armTurn: -90, // reach +z, towards the operator, as in the video
-  pick: 0.7,
-  place: -0.7,
+  pick: 1.0, // wide swing so the route reads; both ends stay on the table
+  place: -0.55,
   pad: v(-0.6, 0.74, 0.22),
   ap: v(0, 0.74 + 0.145, 0.06), // top of the access point's antennas
 };

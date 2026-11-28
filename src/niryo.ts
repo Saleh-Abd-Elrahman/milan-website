@@ -50,23 +50,23 @@ const UP = [-0.42, -0.49, 0, -0.66];
 const smooth = (x: number) => x * x * (3 - 2 * x);
 
 /**
- * Joint angles at phase u (0 to 1) of a pick-and-place cycle: down to pick at azimuth `a`, up,
- * swing to `b`, down to place, up, swing back. `grip` is 1 while holding the part.
+ * Joint angles at phase u (0 to 1) of one pick and place: down to pick at azimuth `a`, up, swing to
+ * `b`, down to place, up. It ends where the next one (from `b`) starts, so two chain into a loop.
+ * `grip` is 1 while holding the part.
  */
 export function pickAndPlace(u: number, a: number, b: number): { q: number[]; grip: number } {
   // [time, azimuth, height 0 = down .. 1 = up]
   const keys: [number, number, number][] = [
     [0, a, 1],
-    [0.12, a, 0],
-    [0.22, a, 0],
-    [0.34, a, 1],
-    [0.5, b, 1],
-    [0.62, b, 0],
-    [0.72, b, 0],
-    [0.84, b, 1],
-    [1, a, 1],
+    [0.15, a, 0],
+    [0.27, a, 0],
+    [0.42, a, 1],
+    [0.62, b, 1],
+    [0.77, b, 0],
+    [0.89, b, 0],
+    [1, b, 1],
   ];
-  const t = ((u % 1) + 1) % 1;
+  const t = Math.min(1, Math.max(0, u));
   let k = 0;
   while (k < keys.length - 2 && t > keys[k + 1][0]) k++;
   const [t0, az0, h0] = keys[k];
@@ -75,7 +75,7 @@ export function pickAndPlace(u: number, a: number, b: number): { q: number[]; gr
   const az = az0 + (az1 - az0) * s;
   const h = h0 + (h1 - h0) * s;
   const [j2, j3, j4, j5] = DOWN.map((d, i) => d + (UP[i] - d) * h);
-  return { q: [az, j2, j3, j4, j5, 0], grip: t > 0.17 && t < 0.67 ? 1 : 0 };
+  return { q: [az, j2, j3, j4, j5, 0], grip: t > 0.21 && t < 0.83 ? 1 : 0 };
 }
 
 /** Fingertip position (arm frame) for joint angles q. */

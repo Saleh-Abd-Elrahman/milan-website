@@ -37,6 +37,10 @@ visitors, collaborators and reviewers looking at Milan's work. Solo repo.
   wall (removed 2026-11-27) here, at the user's request; don't port them back from cyphy-life-3d.
 - Layout (2026-11-28): 3 columns × 3 rows, each setup with ≥ 0.9 m clear floor around its hit box;
   RODEO front-left, PUPPET mid-left, ALFRED against the back wall (rotation 0).
+- FoReCo's story (2026-11-28): each arriving command packet is a waypoint (small solid marker) the
+  gripper moves to; a lost packet (x on the link) becomes a forecast waypoint, a dotted blue square
+  continuing the route's trend in joint space; a faint grey trace shows the route. 20 waypoints per
+  8 s loop, spaced along the path, 2 forecast (mid-swing).
 - FoReCo and the digital twin are short looping stories (`src/stories.ts`, 8 s): the Niryo One is
   jointed (`src/niryo.ts`, per-link CAD in `scans/cad/niryo/`); packets/pulses are small light
   symbols (a few cm), the lost mark a small x; highlight blue only for FoReCo's forecast packet and
