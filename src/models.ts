@@ -498,7 +498,7 @@ function capsule(a: V3, b: V3, r: number): THREE.BufferGeometry {
 }
 
 /** Dashed line from a to b: `dash` long pieces with `gap` between them, as wire segments. */
-function dashed(a: V3, b: V3, dash = 0.08, gap = 0.06): number[] {
+export function dashed(a: V3, b: V3, dash = 0.08, gap = 0.06): number[] {
   const len = a.distanceTo(b);
   const out: number[] = [];
   for (let t = 0; t < len; t += dash + gap) {
@@ -520,14 +520,6 @@ function dashedArc(cx: number, y: number, cz: number, r: number, a0: number, a1:
     };
     out.push(...p(i), ...p(Math.min(i + 1, n)));
   }
-  return out;
-}
-
-/** Dashed arc from a to b, bowed `lift` metres upwards in the middle. */
-function dashedBow(a: V3, b: V3, lift: number, n = 24): number[] {
-  const at = (t: number) => a.clone().lerp(b, t).setY(a.y + (b.y - a.y) * t + lift * Math.sin(Math.PI * t));
-  const out: number[] = [];
-  for (let i = 0; i < n; i++) out.push(...at(i / n).toArray(), ...at((i + 0.55) / n).toArray());
   return out;
 }
 
@@ -602,35 +594,6 @@ function laptop(x: number, y0: number, z: number, w = 0.36, d = 0.25): THREE.Buf
   return [box(w, 0.02, d, x, y0, z), screen];
 }
 
-/** Niryo One gripper (not in the official arm files): palm and two fingers along `dir` from `hand`. */
-function niryoGripper(hand: V3, dir: V3): THREE.BufferGeometry[] {
-  const d = dir.clone().normalize();
-  const palm = hand.clone().addScaledVector(d, 0.025);
-  const tip = hand.clone().addScaledVector(d, 0.075);
-  const side = new THREE.Vector3(0, 0, 1);
-  return [
-    new THREE.BoxGeometry(0.05, 0.03, 0.06).lookAt(d).translate(palm.x, palm.y, palm.z),
-    link(palm.clone().addScaledVector(side, 0.018), tip.clone().addScaledVector(side, 0.012), 0.01, 0.012),
-    link(palm.clone().addScaledVector(side, -0.018), tip.clone().addScaledVector(side, -0.012), 0.01, 0.012),
-  ];
-}
-// Where the hand ends in scans/cad/niryo-one.glb (pose joint_2 -0.5, joint_3 0.4, joint_5 -1.0).
-const NIRYO_HAND = v(0.327, 0.358, 0);
-const NIRYO_DIR = v(0.454, -0.891, 0);
-
-/** Niryo One (official CAD) standing at `at` on a table, turned `deg`; front (its reach) +x. */
-function niryoOne(at: [number, number, number], deg: number): CadSlot {
-  const gripper = niryoGripper(NIRYO_HAND, NIRYO_DIR);
-  // Stand-in from the URDF lengths: base, shoulder, upper arm, forearm to the hand.
-  const sh = v(0, 0.183, 0);
-  const el = v(-0.07, 0.38, 0);
-  const standin: ModelParts = {
-    solids: [box(0.16, 0.1, 0.18), cyl(0.06, 0.08, 0, 0.1, 0, 20), link(sh, el, 0.06), link(el, NIRYO_HAND, 0.045), ...gripper.map((g) => g.clone())],
-    wires: [],
-  };
-  return { file: 'niryo-one.glb', position: at, rotation: deg, withCad: { solids: gripper, wires: [] }, fallback: place(standin, at, deg), crease: 50 };
-}
-
 /**
  * D2D (Edge robotics, 5G-CORAL demo): two Kobuki TurtleBot 2s, each with an RPLIDAR A2, a laptop on
  * the lower deck and two Wi-Fi antennas, driving side by side with one parcel laid across both top
@@ -660,18 +623,28 @@ function d2dDelivery(): ModelParts {
 
 /**
  * Digital twin over 5G (5G-DIVE demo at 5TONIC): a Niryo One on a small grey table with the Huawei 5G
- * CPE Pro beside it (its 5G link), an Xbox pad and the red cube to pick; behind, a black wire-mesh
- * panel on castors with the screen showing the arm's twin in CoppeliaSim. Front (viewer side) +x.
+ * CPE Pro beside it (its 5G link), an Xbox pad and the red cube it picks and places; behind, a black
+ * wire-mesh panel on castors with the screen showing the arm's twin, and a small 5G mast mark standing
+ * for the network and edge server (off-site at 5TONIC). The arm, the cube, the twin on the screen and
+ * the data pulses move (src/stories.ts). Front (viewer side) +x.
  */
+export const TWIN = {
+  top: 0.75,
+  arm: v(-0.06, 0.75, 0.15), // Niryo base, reach +x
+  pick: 0.6, // pick and place azimuths (radians, arm frame)
+  place: -0.6,
+  cpeTop: v(0, 0.75 + 0.215, -0.27),
+  mastTop: v(-0.42, 2.36, 0.48),
+  tv: { x: -0.38, y: 1.3, w: 0.72, h: 0.42 }, // screen centre x, bottom y, width (z), height
+};
+
 function digitalTwin(): ModelParts {
   const s: THREE.BufferGeometry[] = [];
   const w: number[] = [];
-  const top = 0.75;
+  const { top, tv } = TWIN;
   s.push(...table(0.6, 0.8, top));
-  const cad = [niryoOne([-0.06, top, 0.15], 0)];
-  s.push(roundedBox(0.099, 0.215, 0.107, 0.03, 0.0, top, -0.27)); // Huawei 5G CPE Pro
-  s.push(...gamepad().map((g) => g.rotateY(Math.PI / 2).translate(0.13, top, -0.08)));
-  s.push(box(0.03, 0.03, 0.03, 0.2, top, 0.2)); // red cube
+  s.push(roundedBox(0.099, 0.215, 0.107, 0.03, TWIN.cpeTop.x, top, TWIN.cpeTop.z)); // Huawei 5G CPE Pro
+  s.push(...gamepad().map((g) => g.rotateY(Math.PI / 2).translate(0.2, top, -0.2)));
   // Wire-mesh panel: frame, grid, shelf, castors; screen on it.
   const px = -0.42;
   const [H, W] = [1.8, 1.0];
@@ -681,57 +654,49 @@ function digitalTwin(): ModelParts {
   for (let y = 0.2; y < 0.08 + H; y += 0.1) w.push(px, y, -W / 2, px, y, W / 2);
   for (const z of [-W / 2, W / 2]) s.push(cyl(0.03, 0.05, px, 0.02, z, 12), box(0.3, 0.03, 0.04, px, 0.05, z));
   s.push(box(0.15, 0.02, 0.6, px + 0.09, 1.12, 0)); // shelf
-  const tv = { x: px + 0.04, y: 1.3, w: 0.72, h: 0.42 };
   s.push(box(0.04, tv.h, tv.w, tv.x, tv.y, 0));
-  // The twin on screen: the arm's outline in the simulator.
-  const f = tv.x + 0.021;
-  const o = (dy: number, dz: number) => [f, tv.y + dy, dz];
-  w.push(...wire([o(0.06, -0.2), o(0.06, 0.2)])); // its table
-  w.push(...wire([o(0.06, -0.06), o(0.1, -0.06), o(0.1, -0.03), o(0.22, -0.05), o(0.3, 0.04), o(0.24, 0.1), o(0.2, 0.1)]));
-  // 5G link: from the CPE up and over to the screen (the twin runs on the edge server, over 5G).
-  w.push(...dashedBow(v(0.0, top + 0.24, -0.27), v(tv.x + 0.03, tv.y + tv.h, -0.25), 0.45, 18));
-  return { solids: s, wires: w, cad };
+  // 5G mast mark on the panel's corner: pole, antenna panel, two radio arcs.
+  const m = TWIN.mastTop;
+  s.push(cyl(0.012, m.y - 0.08 - 1.88, m.x, 1.88, m.z, 10), box(0.04, 0.16, 0.07, m.x + 0.03, m.y - 0.16, m.z));
+  for (const r of [0.08, 0.14]) {
+    w.push(...wire(Array.from({ length: 9 }, (_, i) => {
+      const a = -0.7 + (i / 8) * 1.4;
+      return [m.x + 0.05 + r * Math.cos(a), m.y - 0.08 + r * Math.sin(a), m.z];
+    })));
+  }
+  return { solids: s, wires: w };
 }
 
 /**
  * FoReCo (SIGCOMM '22 demo): one white table. From the left: the wired Xbox 360 pad, the edge PC, the
- * Netgear switch and the Linksys WAP300N access point, the yellow block and place markers, the fog PC,
- * and the Niryo One at the right end. The link from pad to arm is dashed, broken part-way (lost
- * commands, marked with ticks) and then solid (recovered by FoReCo). Front (operator side) +z.
+ * Netgear switch and the Linksys WAP300N access point, the fog PC, and the Niryo One at the right end
+ * moving the yellow block between its markers. The arm, the block and the command packets move
+ * (src/stories.ts). Front (operator side) +z.
  */
+export const FORECO = {
+  top: 0.74,
+  arm: v(0.62, 0.74, -0.12), // Niryo base
+  armTurn: -90, // reach +z, towards the operator, as in the video
+  pick: 0.7,
+  place: -0.7,
+  pad: v(-0.6, 0.74, 0.22),
+  ap: v(0, 0.74 + 0.145, 0.06), // top of the access point's antennas
+};
+
 function forecoTeleop(): ModelParts {
   const s: THREE.BufferGeometry[] = [];
   const w: number[] = [];
-  const top = 0.74;
+  const { top, pad } = FORECO;
   s.push(...table(1.6, 0.8, top));
-  const arm = { x: 0.62, z: -0.12 };
-  const cad = [niryoOne([arm.x, top, arm.z], -90)]; // facing the operator side (+z), as in the video
-  const pad = v(-0.6, top, 0.22);
   s.push(...gamepad().map((g) => g.rotateY(0.3).translate(pad.x, top, pad.z)));
   s.push(box(0.22, 0.07, 0.2, -0.45, top, -0.2)); // edge PC
   s.push(box(0.16, 0.03, 0.1, -0.02, top, -0.26)); // switch
   s.push(box(0.17, 0.035, 0.15, 0.0, top, 0.12)); // access point
   for (const dx of [-0.05, 0.05]) s.push(cyl(0.006, 0.11, dx, top + 0.035, 0.06, 8)); // its antennas
-  s.push(box(0.025, 0.05, 0.025, 0.28, top, 0.15), box(0.02, 0.003, 0.12, 0.33, top, 0.2)); // block, strip
   s.push(box(0.22, 0.07, 0.2, 0.28, top, -0.22)); // fog PC
-  for (const dx of [0.12, 0.2]) s.push(box(0.03, 0.004, 0.03, arm.x + dx, top, arm.z + 0.3)); // place markers
   // Pad cable to the edge PC.
   w.push(...wire([[pad.x, top + 0.02, pad.z - 0.04], [pad.x + 0.05, top + 0.005, pad.z - 0.2], [-0.45, top + 0.03, -0.1]]));
-  // The link: dashes, two missing (lost commands), then a solid recovered run to the gripper.
-  const hand = NIRYO_HAND.clone().add(NIRYO_DIR.clone().multiplyScalar(0.06));
-  const a = v(pad.x, top + 0.12, pad.z);
-  const b = v(arm.x, top + hand.y + 0.05, arm.z + hand.x);
-  const at = (t: number) => a.clone().lerp(b, t).setY(a.y + (b.y - a.y) * t + 0.4 * Math.sin(Math.PI * t));
-  const n = 24;
-  for (let i = 0; i < n; i++) {
-    const t0 = i / n;
-    if (t0 >= 0.62) w.push(...at(t0).toArray(), ...at((i + 1) / n).toArray());
-    else if (i === 9 || i === 12) {
-      const m = at((i + 0.3) / n);
-      w.push(m.x, m.y - 0.03, m.z, m.x, m.y + 0.03, m.z);
-    } else w.push(...at(t0).toArray(), ...at((i + 0.55) / n).toArray());
-  }
-  return { solids: s, wires: w, cad };
+  return { solids: s, wires: w };
 }
 
 /**

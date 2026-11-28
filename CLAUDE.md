@@ -35,7 +35,12 @@ visitors, collaborators and reviewers looking at Milan's work. Solo repo.
 - Milan's intro in `index.html` is a marked placeholder until Milan supplies the text.
 - No OptiTrack truss, cameras, floor-tape arena (removed 2026-11-26) or cube shelving along the left
   wall (removed 2026-11-27) here, at the user's request; don't port them back from cyphy-life-3d.
-- Layout (2026-11-27): 3 columns × 3 rows, each setup with ≥ 0.9 m clear floor around its hit box.
+- Layout (2026-11-28): 3 columns × 3 rows, each setup with ≥ 0.9 m clear floor around its hit box;
+  RODEO front-left, PUPPET mid-left, ALFRED against the back wall (rotation 0).
+- FoReCo and the digital twin are short looping stories (`src/stories.ts`, 8 s): the Niryo One is
+  jointed (`src/niryo.ts`, per-link CAD in `scans/cad/niryo/`); packets/pulses are oversized symbols
+  so they read at scene scale; highlight blue only for FoReCo's forecast packet and the twin. With
+  prefers-reduced-motion, and in the icons, each holds its key frame.
   waveSLAM must stay at x = -1.0 (its rays end on the glass wall); passive sensing needs the back wall.
 
 ## Style and scene rules (from cyphy-life-3d)

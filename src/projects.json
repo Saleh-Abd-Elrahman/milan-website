@@ -28,9 +28,9 @@
     },
     "robot": {
       "position": [
-        -6.7,
+        -6.6,
         0,
-        0.2
+        -3.6
       ],
       "shape": "puppet-setup"
     }
@@ -66,10 +66,10 @@
       "position": [
         -3.6,
         0,
-        -6.9
+        -7.6
       ],
       "shape": "alfred-desk",
-      "rotation": 90
+      "rotation": 0
     }
   },
   {
@@ -107,7 +107,7 @@
       "position": [
         -7.28,
         0,
-        -3.9
+        -0.4
       ],
       "rotation": 90,
       "shape": "rodeo-station"

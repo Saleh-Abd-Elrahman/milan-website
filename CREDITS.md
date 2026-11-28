@@ -74,7 +74,7 @@ node scripts/cad/simplify.mjs raw.glb scans/cad/turtlebot2.glb 0.3 0.002
 The RPLIDAR A2, laptops, antennas, parcel, Raspberry Pi, wAP 60G radios and RF absorber on it are
 code-built (`src/models.ts`).
 
-## Niryo One (digital twin, FoReCo): `scans/cad/niryo-one.glb`
+## Niryo One (digital twin, FoReCo): `scans/cad/niryo/*.glb`
 
 Niryo One 6-axis arm (v2), named in the 5G-DIVE digital-twin paper (IEEE Access 2021, Sec. IV) and
 the FoReCo paper (arXiv 2205.04189, Sec. VI-A), and visible in both videos.
@@ -83,15 +83,13 @@ the FoReCo paper (arXiv 2205.04189, Sec. VI-A), and visible in both videos.
   https://github.com/NiryoRobotics/niryo_one_ros. Copyright Niryo. **GNU GPL v3**
   ([LICENSES/GPL-3.0.txt](LICENSES/GPL-3.0.txt)).
 
-This file is a separate data file under the GPL v3 (the rest of the site is not). Modifications:
-posed (joint_2 -0.5, joint_3 0.4, joint_5 -1.0 rad), merged from the v2 Collada meshes, converted to
-glTF (Y-up, metres), materials removed, simplified with meshoptimizer from 130k to 16k triangles. The
-source is the package above plus these commands; the gripper (not in the package) is code-built:
-
-```
-python scripts/cad/assemble_urdf.py raw.glb "niryo.urdf:niryo_one_description=${PKG}:joint_2=-0.5,joint_3=0.4,joint_5=-1.0:0,0,0"
-node scripts/cad/simplify.mjs raw.glb scans/cad/niryo-one.glb 0.08 0.002
-```
+These files are separate data files under the GPL v3 (the rest of the site is not). One file per link
+(`base_link` … `hand_link`), each the v2 Collada visual mesh in its own URDF frame (Z-up, metres), with
+parts under 8 mm removed, materials removed and simplified with meshoptimizer (130k to 33k triangles in
+all), so the site can move the joints (`src/niryo.ts` copies the joint origins from the v2 URDF). The
+source is the package above plus: load each `meshes/v2/collada/<link>.dae` with trimesh, export it as
+GLB, then `node scripts/cad/simplify.mjs <link>.glb scans/cad/niryo/<link>.glb 0.12 0.002` (base 0.07,
+hand 0.6). The gripper (not in the package) is code-built.
 
 ## Project content and images
 

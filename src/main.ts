@@ -5,6 +5,7 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import projectsData from './projects.json';
 import { buildRoom, type Style } from './room';
 import { CAD_FILES, createRobot, finalParts, initialParts, type Robot } from './robots';
+import { buildStory, drawStory, type Story } from './stories';
 import {
   IDLE_CYCLE_MS, IDLE_TIMEOUT_MS, createIdle, formatPoint, parseParams, projectContent, shortName, type Project,
 } from './ui';
@@ -89,6 +90,12 @@ function init3D(renderer: THREE.WebGLRenderer) {
     renderer.domElement.style.cursor = hovered ? 'pointer' : '';
   };
 
+  // Animated stories (FoReCo, digital twin); they hold their key frame with reduced motion.
+  const stories: Story[] = [];
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const timer = new THREE.Timer();
+  const storyTime = (s: Story) => (reducedMotion.matches ? s.key : timer.getElapsed());
+
   for (const p of projects) {
     if (!p.robot) continue;
     // Code-built stand-ins first; CAD models swap in as they load.
@@ -124,6 +131,12 @@ function init3D(renderer: THREE.WebGLRenderer) {
     finalParts(p.robot, CAD_FILES).then((pieces) => {
       r.set(pieces);
       place();
+    });
+    buildStory(p.robot, CAD_FILES).then((story) => {
+      if (!story) return;
+      drawStory(story, style, r);
+      story.update(storyTime(story));
+      stories.push(story);
     });
   }
 
@@ -308,7 +321,6 @@ function init3D(renderer: THREE.WebGLRenderer) {
   });
 
   // Idle mode for the lab screen: gentle sway (unless reduced motion) and cycle through the projects.
-  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let swaying = false;
   let idleSelected = false;
   const idle = createIdle({
@@ -352,7 +364,6 @@ function init3D(renderer: THREE.WebGLRenderer) {
     refresh();
   };
 
-  const timer = new THREE.Timer();
   renderer.setAnimationLoop((time) => {
     timer.update(time);
     const dt = timer.getDelta();
@@ -366,6 +377,7 @@ function init3D(renderer: THREE.WebGLRenderer) {
       setAzimuth(easing ? next : ISO_AZIMUTH);
     }
     controls.update();
+    for (const s of stories) s.update(storyTime(s));
     updateLineScale();
     renderer.render(scene, camera);
     labels.render(scene, camera);

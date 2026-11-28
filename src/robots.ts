@@ -4,7 +4,7 @@ import { MODELS, type ModelParts } from './models';
 import { modelUrl, type Project } from './ui';
 
 // CAD models in scans/cad/ are bundled with the build; projects name them in `robot.model`.
-export const CAD_FILES = import.meta.glob('../scans/cad/*.{glb,gltf,stl,GLB,GLTF,STL}', {
+export const CAD_FILES = import.meta.glob('../scans/cad/**/*.{glb,gltf,stl,GLB,GLTF,STL}', {
   query: '?url',
   import: 'default',
   eager: true,
@@ -118,12 +118,15 @@ function hitBox(faces: THREE.Mesh[]) {
 export function createRobot(pieces: ModelParts[], style: Style, colors: { hover: number; selected: number }) {
   const root = new THREE.Group();
   let drawn: ReturnType<typeof drawSolids>[] = [];
+  // Moving parts (src/stories.ts): kept across set(), highlighted with the rest, not in the hit box.
+  const extras = new THREE.Group();
+  const extraDrawn: ReturnType<typeof drawSolids>[] = [];
   let state: RobotState = 'idle';
 
   const apply = () => {
     const color = state === 'idle' ? style.ink : state === 'hover' ? colors.hover : colors.selected;
     const width = style.linewidth * (state === 'idle' ? 1 : 1.8);
-    for (const d of drawn) {
+    for (const d of [...drawn, ...extraDrawn]) {
       d.lines.material.color.set(color);
       d.lines.material.linewidth = width;
       if (d.hull) {
@@ -143,7 +146,7 @@ export function createRobot(pieces: ModelParts[], style: Style, colors: { hover:
     }
     root.clear();
     drawn = next.map((p) => drawSolids(p.solids, style, true, p.wires, p.crease));
-    root.add(...drawn.map((d) => d.group), hitBox(drawn.map((d) => d.faces)));
+    root.add(...drawn.map((d) => d.group), hitBox(drawn.map((d) => d.faces)), extras);
     apply();
   };
   set(pieces);
@@ -151,6 +154,12 @@ export function createRobot(pieces: ModelParts[], style: Style, colors: { hover:
   return {
     root,
     set,
+    extras,
+    /** Moving parts drawn in the robot's colours (hover, selected); add their groups to `extras`. */
+    highlightWith(d: ReturnType<typeof drawSolids>[]) {
+      extraDrawn.push(...d);
+      apply();
+    },
     setState(s: RobotState) {
       state = s;
       apply();
