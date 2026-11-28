@@ -11,11 +11,18 @@ import { modelUrl, type Project } from './ui';
 // With reduced motion, and in the icons, each story holds its key frame.
 
 export const STORY_PERIOD = 8; // seconds per loop
+/** Setups with a story: selecting one eases the camera in on it (src/main.ts). */
+export const STORY_SHAPES = new Set(['foreco-teleop', 'digital-twin']);
 const BLUE = 0x1769d1; // the site's highlight blue (--blue)
 const INK = 0x2a2c30;
+const PAPER = 0xffffff;
+const BLUE_LIGHT = 0xd5e5f8; // fill of the forecast packet
 
-/** Geometry drawn in `node`'s frame. `color` fixes its line colour (not highlighted with the robot); `fill` fills its faces. */
-type Piece = { node: THREE.Object3D; parts: ModelParts; color?: number; fill?: number; crease?: number };
+/**
+ * Geometry drawn in `node`'s frame. `color` fixes its line colour (not highlighted with the robot);
+ * `fill` fills its faces; `thin` halves its silhouette so a small drawing doesn't fill in.
+ */
+type Piece = { node: THREE.Object3D; parts: ModelParts; color?: number; fill?: number; crease?: number; thin?: boolean };
 export type Story = { root: THREE.Group; pieces: Piece[]; key: number; update(t: number): void };
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -36,7 +43,7 @@ function along(points: THREE.Vector3[], d: number): THREE.Vector3 {
 }
 const lengthOf = (points: THREE.Vector3[]) => points.slice(1).reduce((n, p, i) => n + p.distanceTo(points[i]), 0);
 
-/** A small filled ball: a packet or a data pulse. */
+/** A small ball: a packet or a data pulse (a few cm, light, outlined). */
 const ball = (r: number): ModelParts => ({ solids: [new THREE.SphereGeometry(r, 14, 10)], wires: [] });
 
 /** An x mark facing the default view (in the plane of (1, 0, -1) and up), size s. */
@@ -48,7 +55,8 @@ function cross(s: number): ModelParts {
 }
 
 /** The Niryo One as seven link nodes under `root`, with the gripper on the hand; set(q) poses it. */
-function niryoRig(links: THREE.BufferGeometry[][], root: THREE.Object3D, color?: number) {
+function niryoRig(links: THREE.BufferGeometry[][], root: THREE.Object3D, color?: number, sharpOnly = false) {
+  // sharpOnly: the twin on the screen, drawn as its silhouette and only its sharpest edges.
   const nodes = links.map(() => {
     const n = node(root);
     n.matrixAutoUpdate = false;
@@ -58,7 +66,8 @@ function niryoRig(links: THREE.BufferGeometry[][], root: THREE.Object3D, color?:
     node: nodes[i],
     parts: { solids: i === 6 ? [...g, ...niryoGripper()] : g, wires: [] },
     color,
-    crease: 50,
+    crease: sharpOnly ? 85 : 50,
+    thin: sharpOnly,
   }));
   return {
     pieces,
@@ -119,7 +128,7 @@ function forecoStory(links: THREE.BufferGeometry[][]): Story {
   const block = node(armRoot);
   pieces.push({ node: block, parts: { solids: [new THREE.BoxGeometry(0.025, 0.05, 0.025).translate(0, 0.025, 0)], wires: [] } });
 
-  // Packets are drawn larger than life (symbols), so they read at the scene's scale.
+  // Packets are small light symbols; selecting the project zooms in on them (src/main.ts).
   const start = V(pad.x, top + 0.06, pad.z);
   const end = V(arm.x, top + 0.18, arm.z);
   const arc = Array.from({ length: 13 }, (_, i) => {
@@ -134,11 +143,11 @@ function forecoStory(links: THREE.BufferGeometry[][]): Story {
   const LOST = new Set([3, 9, 13]); // of the 16 packets per loop
   const LOSS_AT = 0.45; // fraction of the Wi-Fi leg where a lost packet breaks off
   const dots = Array.from({ length: 4 }, () => node(root));
-  for (const d of dots) pieces.push({ node: d, parts: ball(0.06), fill: INK, color: INK });
+  for (const d of dots) pieces.push({ node: d, parts: ball(0.022), fill: PAPER, color: INK });
   const mark = node(root);
-  pieces.push({ node: mark, parts: cross(0.2), color: INK });
+  pieces.push({ node: mark, parts: cross(0.07), color: INK });
   const forecast = node(root);
-  pieces.push({ node: forecast, parts: ball(0.065), fill: BLUE, color: BLUE });
+  pieces.push({ node: forecast, parts: ball(0.028), fill: BLUE_LIGHT, color: BLUE });
   const lossPoint = along(route, leg1 + leg2 * LOSS_AT);
 
   const at = (tau: number) => (tau < T1 ? along(route, (tau / T1) * leg1) : along(route, leg1 + ((tau - T1) / T2) * leg2));
@@ -189,11 +198,12 @@ function twinStory(links: THREE.BufferGeometry[][]): Story {
   const cube = node(armRoot);
   pieces.push(...rig.pieces, { node: cube, parts: { solids: [new THREE.BoxGeometry(0.03, 0.03, 0.03).translate(0, 0.015, 0)], wires: [] } });
 
-  // The twin on the screen: the same arm at 0.85 scale, flattened towards the screen, in blue.
+  // The twin on the screen: the same arm at 0.85 scale, flattened towards the screen, drawn in blue as
+  // a clean outline (silhouette and its sharpest edges only), like a line drawing on the display.
   const screen = node(root);
-  screen.position.set(tv.x + 0.04, tv.y + 0.03, 0.02);
-  screen.scale.set(0.25, 0.85, 0.85);
-  const twin = niryoRig(links, screen, BLUE);
+  screen.position.set(tv.x + 0.05, tv.y + 0.03, 0.02);
+  screen.scale.set(0.35, 0.85, 0.85);
+  const twin = niryoRig(links, screen, BLUE, true);
   const twinCube = node(screen);
   pieces.push(...twin.pieces, { node: twinCube, parts: { solids: [new THREE.BoxGeometry(0.03, 0.03, 0.03).translate(0, 0.015, 0)], wires: [] }, color: BLUE });
   pieces.push({ node: screen, parts: { solids: [], wires: [0, 0, -0.38, 0, 0, 0.38] }, color: BLUE }); // its table
@@ -206,7 +216,7 @@ function twinStory(links: THREE.BufferGeometry[][]): Story {
   const SPAWN = 0.5;
   const LAG = 0.35; // the twin trails the arm by this much
   const pulses = Array.from({ length: 4 }, () => node(root));
-  for (const p of pulses) pieces.push({ node: p, parts: ball(0.055), fill: INK, color: INK });
+  for (const p of pulses) pieces.push({ node: p, parts: ball(0.022), fill: PAPER, color: INK });
 
   const update = (t: number) => {
     const time = ((t % STORY_PERIOD) + STORY_PERIOD) % STORY_PERIOD;
@@ -241,7 +251,11 @@ export function drawStory(story: Story, style: Style, robot: Robot) {
     if (p.fill !== undefined) (d.faces.material as THREE.MeshBasicMaterial).color.set(p.fill);
     if (p.color !== undefined) {
       d.lines.material.color.set(p.color);
-      if (d.hull) (d.hull.material as THREE.ShaderMaterial).uniforms.color.value.set(p.color);
+      if (d.hull) {
+        const u = (d.hull.material as THREE.ShaderMaterial).uniforms;
+        u.color.value.set(p.color);
+        if (p.thin) u.width.value *= 0.5;
+      }
     } else highlight.push(d);
     p.node.add(d.group);
   }

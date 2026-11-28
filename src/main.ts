@@ -5,7 +5,7 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import projectsData from './projects.json';
 import { buildRoom, type Style } from './room';
 import { CAD_FILES, createRobot, finalParts, initialParts, type Robot } from './robots';
-import { buildStory, drawStory, type Story } from './stories';
+import { STORY_SHAPES, buildStory, drawStory, type Story } from './stories';
 import {
   IDLE_CYCLE_MS, IDLE_TIMEOUT_MS, createIdle, formatPoint, parseParams, projectContent, shortName, type Project,
 } from './ui';
@@ -86,7 +86,10 @@ function init3D(renderer: THREE.WebGLRenderer) {
   let hovered: string | null = null;
   let selected: Project | null = null;
   const refresh = () => {
-    for (const [id, r] of robots) r.setState(id === selected?.id ? 'selected' : id === hovered ? 'hover' : 'idle');
+    // A selected story setup stays in ink (the camera zooms in on it instead), so its blue forecast
+    // packet or twin stays distinct.
+    const story = (id: string) => STORY_SHAPES.has(projects.find((p) => p.id === id)?.robot?.shape ?? '');
+    for (const [id, r] of robots) r.setState(id === selected?.id ? (story(id) ? 'idle' : 'selected') : id === hovered ? 'hover' : 'idle');
     renderer.domElement.style.cursor = hovered ? 'pointer' : '';
   };
 
@@ -159,6 +162,7 @@ function init3D(renderer: THREE.WebGLRenderer) {
     if (p) q.set('project', p.id);
     else q.delete('project');
     history.replaceState(null, '', `${location.pathname}${q.size ? `?${q}` : ''}`);
+    focusOn(p);
     refresh();
   }
   // Project index under the intro: every project, including those not drawn in the scene yet.
@@ -190,7 +194,7 @@ function init3D(renderer: THREE.WebGLRenderer) {
   controls.minAzimuthAngle = ISO_AZIMUTH - TURN;
   controls.maxAzimuthAngle = ISO_AZIMUTH + TURN;
   controls.minZoom = 1;
-  controls.maxZoom = 4;
+  controls.maxZoom = 10; // high enough for the story focus on phones
   const bounds = new THREE.Box3().setFromObject(lab);
   controls.target.copy(bounds.getCenter(new THREE.Vector3()));
   const setAzimuth = (a: number) => {
@@ -204,8 +208,42 @@ function init3D(renderer: THREE.WebGLRenderer) {
 
   // After a drag: ease back to the isometric angle (default), or stay where released (?release=stay).
   let easing = false;
-  controls.addEventListener('start', () => (easing = false));
+  controls.addEventListener('start', () => {
+    easing = false;
+    focusing = false; // the visitor takes over the view
+  });
   controls.addEventListener('end', () => (easing = params.release === 'ease'));
+
+  // Focus: selecting a project with a story (FoReCo, digital twin) eases the camera in on its setup so
+  // the animation reads; closing it, or selecting another project, eases back to the whole room.
+  // With reduced motion the view jumps instead.
+  const home = controls.target.clone();
+  const view = { target: home.clone(), zoom: 1 };
+  let focusing = false;
+  function focusOn(p: Project | null) {
+    const r = p?.robot?.shape && STORY_SHAPES.has(p.robot.shape) ? robots.get(p.id) : undefined;
+    const hit = r?.root.children.find((c) => c.name === 'hit');
+    if (hit) {
+      const box = new THREE.Box3().setFromObject(hit);
+      view.target.copy(box.getCenter(new THREE.Vector3()));
+      const size = box.getSize(new THREE.Vector3()).length();
+      view.zoom = THREE.MathUtils.clamp((camera.top - camera.bottom) / (size * 1.2), 1, controls.maxZoom);
+    } else {
+      view.target.copy(home);
+      view.zoom = 1;
+    }
+    focusing = true;
+    if (reducedMotion.matches) stepFocus(1);
+  }
+  /** Moves the view a fraction k of the way to the focus goal, keeping the current angle. */
+  function stepFocus(k: number) {
+    const a = azimuth();
+    controls.target.lerp(view.target, k);
+    camera.zoom += (view.zoom - camera.zoom) * k;
+    camera.updateProjectionMatrix();
+    setAzimuth(a);
+    if (controls.target.distanceTo(view.target) < 1e-3 && Math.abs(camera.zoom - view.zoom) < 1e-3) focusing = false;
+  }
 
   // Fit the room to the stage for every angle the user can turn to, so nothing clips while rotating.
   const corners = [0, 1, 2, 3, 4, 5, 6, 7].map(
@@ -214,6 +252,8 @@ function init3D(renderer: THREE.WebGLRenderer) {
   const resize = () => {
     const { width, height } = stage.getBoundingClientRect();
     if (!width || !height) return;
+    const target = controls.target.clone();
+    controls.target.copy(home); // fit the whole room, wherever the view is focused
     renderer.setSize(width, height, false);
     labels.setSize(width, height);
     const aspect = width / height;
@@ -228,6 +268,7 @@ function init3D(renderer: THREE.WebGLRenderer) {
         halfH = Math.max(halfH, Math.abs(v.y));
       }
     }
+    controls.target.copy(target);
     setAzimuth(current);
     const half = Math.max(halfH, halfW / aspect) * 1.04;
     Object.assign(camera, { left: -half * aspect, right: half * aspect, top: half, bottom: -half });
@@ -367,6 +408,7 @@ function init3D(renderer: THREE.WebGLRenderer) {
   renderer.setAnimationLoop((time) => {
     timer.update(time);
     const dt = timer.getDelta();
+    if (focusing) stepFocus(1 - Math.exp(-dt * 4));
     const a = azimuth();
     if (swaying) {
       const goal = ISO_AZIMUTH + IDLE_SWAY * Math.sin((timer.getElapsed() * 2 * Math.PI) / IDLE_SWAY_PERIOD_S);

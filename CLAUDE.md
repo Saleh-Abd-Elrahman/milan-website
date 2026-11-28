@@ -38,8 +38,11 @@ visitors, collaborators and reviewers looking at Milan's work. Solo repo.
 - Layout (2026-11-28): 3 columns × 3 rows, each setup with ≥ 0.9 m clear floor around its hit box;
   RODEO front-left, PUPPET mid-left, ALFRED against the back wall (rotation 0).
 - FoReCo and the digital twin are short looping stories (`src/stories.ts`, 8 s): the Niryo One is
-  jointed (`src/niryo.ts`, per-link CAD in `scans/cad/niryo/`); packets/pulses are oversized symbols
-  so they read at scene scale; highlight blue only for FoReCo's forecast packet and the twin. With
+  jointed (`src/niryo.ts`, per-link CAD in `scans/cad/niryo/`); packets/pulses are small light
+  symbols (a few cm), the lost mark a small x; highlight blue only for FoReCo's forecast packet and
+  the twin (blue outline drawing on the screen). Selecting either eases the camera in on its setup
+  (back out on close; jumps with reduced motion), and the selected setup stays in ink so the blue
+  stays distinct. With
   prefers-reduced-motion, and in the icons, each holds its key frame.
   waveSLAM must stay at x = -1.0 (its rays end on the glass wall); passive sensing needs the back wall.
 
