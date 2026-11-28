@@ -30,8 +30,9 @@ Milan's intro text in `index.html` is a placeholder until Milan supplies it.
 - **Project index:** pills under the intro open any project's card, including projects not drawn in
   the scene yet.
 - **Stories:** FoReCo and the digital twin loop a short animation (8 s) of what the project does;
-  with reduced motion they hold a still key frame (`src/stories.ts`). Selecting either zooms the view
-  in on its setup; closing the card zooms back out (instant with reduced motion).
+  with reduced motion they hold a still key frame (`src/stories.ts`). 
+- **Zoom:** selecting any project eases the view in on its whole setup; picking another glides
+  there; closing the card zooms back out (instant with reduced motion). Idle mode stays zoomed out.
 - **Phones:** the scene sits above the text.
 - **Deep links:** `?project=<id>` opens that project's card on load (for the QR code next to each robot),
   e.g. `/?project=puppet`. Selecting a project updates the URL. Unknown ids are ignored.

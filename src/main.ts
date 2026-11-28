@@ -144,7 +144,7 @@ function init3D(renderer: THREE.WebGLRenderer) {
   }
 
   // Selecting a project swaps the intro text for its card and highlights its robot.
-  function select(p: Project | null, opts: { focus?: boolean } = {}) {
+  function select(p: Project | null, opts: { focus?: boolean; zoom?: boolean } = {}) {
     const previous = selected;
     selected = p;
     intro.hidden = !!p;
@@ -162,7 +162,7 @@ function init3D(renderer: THREE.WebGLRenderer) {
     if (p) q.set('project', p.id);
     else q.delete('project');
     history.replaceState(null, '', `${location.pathname}${q.size ? `?${q}` : ''}`);
-    focusOn(p);
+    focusOn(opts.zoom === false ? null : p);
     refresh();
   }
   // Project index under the intro: every project, including those not drawn in the scene yet.
@@ -214,20 +214,30 @@ function init3D(renderer: THREE.WebGLRenderer) {
   });
   controls.addEventListener('end', () => (easing = params.release === 'ease'));
 
-  // Focus: selecting a project with a story (FoReCo, digital twin) eases the camera in on its setup so
-  // the animation reads; closing it, or selecting another project, eases back to the whole room.
-  // With reduced motion the view jumps instead.
+  // Focus: selecting a project eases the camera in until its whole setup fills the stage; selecting
+  // another glides straight there; closing eases back to the whole room. With reduced motion the
+  // view jumps instead. Idle mode (the lab screen) keeps the whole room in view.
   const home = controls.target.clone();
   const view = { target: home.clone(), zoom: 1 };
   let focusing = false;
+  const FIT_MARGIN = 1.15; // a little room around the setup
+  const isoView = new THREE.PerspectiveCamera(); // only its orientation matters: the isometric view
+  isoView.position.setFromSphericalCoords(100, ISO_POLAR, ISO_AZIMUTH);
+  isoView.lookAt(0, 0, 0);
+  isoView.updateMatrixWorld();
   function focusOn(p: Project | null) {
-    const r = p?.robot?.shape && STORY_SHAPES.has(p.robot.shape) ? robots.get(p.id) : undefined;
-    const hit = r?.root.children.find((c) => c.name === 'hit');
-    if (hit) {
-      const box = new THREE.Box3().setFromObject(hit);
+    const r = p ? robots.get(p.id) : undefined;
+    if (r) {
+      // Everything the setup draws (solids, links, routes, rays, waves), framed in the isometric view.
+      const box = new THREE.Box3().setFromObject(r.root);
+      const extent = new THREE.Box3();
+      for (let i = 0; i < 8; i++) {
+        const c = new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z);
+        extent.expandByPoint(c.applyMatrix4(isoView.matrixWorldInverse));
+      }
+      const size = extent.getSize(new THREE.Vector3()).multiplyScalar(FIT_MARGIN);
       view.target.copy(box.getCenter(new THREE.Vector3()));
-      const size = box.getSize(new THREE.Vector3()).length();
-      view.zoom = THREE.MathUtils.clamp((camera.top - camera.bottom) / (size * 1.2), 1, controls.maxZoom);
+      view.zoom = THREE.MathUtils.clamp(Math.min((camera.right - camera.left) / size.x, (camera.top - camera.bottom) / size.y), 1, controls.maxZoom);
     } else {
       view.target.copy(home);
       view.zoom = 1;
@@ -373,7 +383,7 @@ function init3D(renderer: THREE.WebGLRenderer) {
       swaying = !reducedMotion.matches;
     },
     onShow: (i) => {
-      select(projects[i]);
+      select(projects[i], { zoom: false });
       idleSelected = true;
     },
     onStop: () => {

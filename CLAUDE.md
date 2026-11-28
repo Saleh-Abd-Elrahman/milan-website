@@ -44,9 +44,11 @@ visitors, collaborators and reviewers looking at Milan's work. Solo repo.
 - FoReCo and the digital twin are short looping stories (`src/stories.ts`, 8 s): the Niryo One is
   jointed (`src/niryo.ts`, per-link CAD in `scans/cad/niryo/`); packets/pulses are small light
   symbols (a few cm), the lost mark a small x; highlight blue only for FoReCo's forecast packet and
-  the twin (blue outline drawing on the screen). Selecting either eases the camera in on its setup
-  (back out on close; jumps with reduced motion), and the selected setup stays in ink so the blue
-  stays distinct. With
+  the twin (blue outline drawing on the screen). The selected story setup stays in ink so the blue
+  stays distinct.
+- Select-to-zoom (2026-11-28): selecting any project eases the camera in until everything its setup
+  draws (incl. links, routes, rays, waves) fits the stage with ~15% margin; switching projects glides
+  between them; closing eases out; reduced motion jumps. Idle mode stays zoomed out on purpose. With
   prefers-reduced-motion, and in the icons, each holds its key frame.
   waveSLAM must stay at x = -1.0 (its rays end on the glass wall); passive sensing needs the back wall.
 
