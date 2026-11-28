@@ -99,7 +99,7 @@ function desk(w: number, d: number, h = 0.74): THREE.BufferGeometry[] {
 // ---------------------------------------------------------------------------------------------------
 
 /** TIAGo (PAL Robotics), used until the official model loads: round base, lifting torso, 7-DOF arm, head. */
-function tiago(): ModelParts {
+export function tiago(): ModelParts {
   const s: THREE.BufferGeometry[] = [];
   const w: number[] = [];
   s.push(cyl(0.27, 0.06, 0, 0.02, 0, 32)); // base skirt
@@ -136,7 +136,7 @@ function tiago(): ModelParts {
 }
 
 /** RODEO's mobile manipulator: red mecanum-wheel base with an extrusion frame, E-stop and a 6-DOF arm. */
-function rodeo(): ModelParts {
+export function rodeo(): ModelParts {
   const s: THREE.BufferGeometry[] = [];
   const w: number[] = [];
   const L = 0.78;
@@ -320,7 +320,15 @@ function officeChair(x: number, z: number): ModelParts {
 }
 
 /** RODEO's story anchors (station frame): the docked Panther, the charger's face, the desk. */
-export const RODEO = { top: 0.74, robot: v(-1.3, 0, 0.23), charger: v(-1.3, 0.35, -0.19) };
+export const RODEO = {
+  top: 0.74,
+  dock: v(-1.3, 0, 0.23), // the Panther docked at the charger, facing it (-z)
+  charger: v(-1.3, 0.35, -0.19),
+  bin: v(1.075, 0, 0.02), // iTrash, right of the desk, its camera tower at the wall end
+  binTop: 0.96,
+  lens: v(0.987, 1.01, -0.31),
+  item: v(0.3, 0, 2.1), // the piece of trash on the floor in front of the desk
+};
 
 /**
  * RODEO's station, from the lab photos: a white desk against the wall with two monitors, laptop,
@@ -370,24 +378,43 @@ function rodeoStation(): ModelParts {
   w.push(...wire([[cx + 0.1, 0.1, boxBack + 0.1], [cx + 0.3, 0.02, 0.0], [-1.0, 0.02, -0.2], [-1.0, 0.3, -0.44]])); // pink cable to the socket
   w.push(...circle(cx + 0.25, 0.01, 0.05, 0.12, 20), ...circle(cx + 0.27, 0.02, 0.06, 0.1, 20)); // coiled power cable
 
-  // The Panther docked in front of the charger: arm end (+x in its file) towards the enclosure.
-  const robotAt: [number, number, number] = [cx, 0, boxFront + 0.06 + 0.37];
-  const pad: ModelParts = { solids: [box(0.02, 0.16, 0.16, 0.37, 0.27, 0)], wires: [] }; // wireless receiver
-  return {
-    solids: [...s, ...officeChair(0.0, 0.72).solids],
-    wires: [...w, ...officeChair(0.0, 0.72).wires],
-    cad: [{ file: 'rodeo.glb', position: robotAt, rotation: 90, withCad: pad, fallback: place(rodeo(), robotAt, 90) }],
-  };
+  // iTrash, the smart bin that confirms each cleaning task (RODEO pre-print, Sec. IV-A1): turned so its
+  // camera tower stands at the wall end and the robot drops into the nearest opening. The Panther itself
+  // drives in the story (src/stories.ts).
+  const bin = place(itrash(), RODEO.bin.toArray() as [number, number, number], -90);
+  const chair = officeChair(0.0, 0.72);
+  return { solids: [...s, ...bin.solids, ...chair.solids], wires: [...w, ...bin.wires, ...chair.wires] };
+}
+
+/** iTrash: white three-bin cabinet, steel top, black sorting unit with camera tower and LED strip. */
+function itrash(): ModelParts {
+  const s: THREE.BufferGeometry[] = [];
+  const w: number[] = [];
+  const [W, D, H] = [0.9, 0.45, 0.82];
+  s.push(box(W, H, D)); // cabinet
+  for (const x of [-W / 6, W / 6]) w.push(...wire([[x, 0.02, D / 2 + 0.001], [x, H - 0.02, D / 2 + 0.001]])); // bin doors
+  for (const x of [-W / 3, 0, W / 3]) s.push(box(0.2, 0.3, 0.004, x, 0.32, D / 2)); // sorting labels
+  s.push(box(W + 0.04, 0.02, D + 0.04, 0, H, 0)); // steel top plate
+  s.push(box(W + 0.02, 0.016, 0.016, 0, H - 0.005, D / 2 + 0.03)); // LED strip along the front
+  // Sorting unit: long black box with three openings and a camera tower at the left end.
+  const uy = H + 0.02;
+  s.push(box(0.66, 0.1, 0.3, 0.1, uy, -0.02));
+  w.push(...circle(-0.1, uy + 0.101, -0.02, 0.055), ...circle(0.1, uy + 0.101, -0.02, 0.075), ...circle(0.31, uy + 0.101, -0.02, 0.055));
+  s.push(box(0.18, 0.24, 0.24, -0.33, uy, -0.04)); // camera tower
+  s.push(axle(v(-0.33, uy + 0.17, 0.08), v(0, 0, 1), 0.028, 0.012, 16)); // camera lens
+  s.push(axle(v(-0.33, uy + 0.17, 0.088), v(0, 0, 1), 0.016, 0.01, 12));
+  return { solids: s, wires: w };
 }
 
 /** PUPPET's story anchors: the cylinder on the table, TIAGo's home, the shelf. */
-export const PUPPET = { top: 0.74, tableZ: -0.85, cylinder: v(-0.15, 0.74, -0.8), home: v(0, 0, 0.85), shelf: v(1.25, 0, 0.35) };
+export const PUPPET = { top: 0.74, tableZ: -0.85, cylinder: v(-0.15, 0.74, -0.8), home: v(0, 0, 0.85), shelf: v(-0.95, 0, 0.35) };
 
 /**
  * PUPPET's table-to-shelf task (arXiv 2611.26350): TIAGo picks a plastic cylinder off a table and
  * places it on a shelf, starting from a home pose 1.7 m from the table. The cylinder and the robot's
  * base carry OptiTrack marker clusters. Sizes of the table, shelf and cylinder aren't given; these
- * are estimates. Frame: the table at -z, TIAGo facing it from +z, the shelf to TIAGo's side at +x,
+ * are estimates. Frame: the table at -z, TIAGo facing it from +z, the shelf to TIAGo's side at -x (by the
+ * left wall, its open side towards the default view),
  * perpendicular to its heading and facing it (it turns 90° to place the cylinder).
  */
 function puppetSetup(): ModelParts {
@@ -396,36 +423,13 @@ function puppetSetup(): ModelParts {
   const top = 0.74;
   const tableZ = -0.85;
   s.push(...table(1.2, 0.6, top, 0, tableZ));
-  // Plastic cylinder with a rigid-body marker cluster on top.
-  const c = v(-0.15, top, tableZ + 0.05);
-  s.push(cyl(0.035, 0.12, c.x, c.y, c.z, 20));
-  const markers = (at: V3, r: number, n: number, stem: number) => {
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * 2 * Math.PI + 0.4;
-      const tip = v(at.x + r * Math.cos(a), at.y + stem * (1 + (i % 2) * 0.5), at.z + r * Math.sin(a));
-      w.push(...wire([[at.x, at.y, at.z], tip.toArray()]));
-      s.push(ball(0.007, tip));
-    }
-  };
-  markers(v(c.x, c.y + 0.12, c.z), 0.03, 4, 0.03);
-  // TIAGo at its home pose facing the table (official model; the code one if the file is missing).
-  const home: [number, number, number] = [0, 0, tableZ + 1.7];
+  // TIAGo (home 1.7 m from the table) and the cylinder move in the story (src/stories.ts).
   // Open shelf unit to TIAGo's side, shelves facing it: four posts, four boards.
-  const [shelfX, shelfZ] = [1.25, home[2] - 0.5];
+  const { x: shelfX, z: shelfZ } = PUPPET.shelf;
   const [sw, sd, sh] = [0.8, 0.4, 1.2];
   for (const dx of [-1, 1]) for (const dz of [-1, 1]) s.push(box(0.03, sh, 0.03, shelfX + (dx * (sd - 0.03)) / 2, 0, shelfZ + (dz * (sw - 0.03)) / 2));
   for (const y of [0.08, 0.45, 0.82, sh - 0.02]) s.push(box(sd, 0.02, sw, shelfX, y, shelfZ));
-  const base: ModelParts = { solids: [], wires: [] }; // marker cluster on the mobile base, in the file's frame
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * 2 * Math.PI + 0.3;
-    const tip = v(-0.12 + 0.05 * Math.cos(a), 0.33 + (i % 2) * 0.02, 0.05 * Math.sin(a));
-    base.solids.push(ball(0.008, tip), rod(v(-0.12, 0.3, 0), tip, 0.003));
-  }
-  return {
-    solids: s,
-    wires: w,
-    cad: [{ file: 'tiago.glb', position: home, rotation: 90, withCad: base, fallback: place(tiago(), home, 180) }],
-  };
+  return { solids: s, wires: w };
 }
 
 /** ONCE's story anchors: the depth camera and the taped work area (x0, z0, x1, z1). */

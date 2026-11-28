@@ -2,18 +2,21 @@ import * as THREE from 'three';
 import { drawSolids, type Style } from './room';
 import {
   ALFRED, D2D, FORECO, ONCE, PASSIVE, PUPPET, RODEO, TB2_TOP, TWIN, WAVE,
-  d2dKit, d2dParcel, dashed, dashedArc, person, turtlebot2Standin, waveKit, type ModelParts,
+  d2dKit, d2dParcel, dashed, dashedArc, person, rodeo, tiago, turtlebot2Standin, waveKit, type ModelParts,
 } from './models';
 import { NIRYO_LINKS, niryoGripper, niryoPose, niryoTip, pickAndPlace } from './niryo';
+import { chainPose, mixQ, Z_UP_TO_Y_UP, type Chain } from './chain';
 import { loadModelGeometries, type Robot } from './robots';
+import VX300S from '../scans/cad/rodeo/vx300s.json';
+import TIAGO_CHAIN from '../scans/cad/tiago/tiago.json';
 import { modelUrl, type Project } from './ui';
 
 // Short looping stories, one per setup, showing what each project does (from its paper or video):
 // FoReCo (lost remote-control commands, forecast and filled in), the digital twin (the arm mirrored
-// over 5G), RODEO (proof, token, charging), ALFRED (sees the page, projects guidance), PUPPET (the lab
-// synced to a VR replica, the trial logged), ONCE (neutral: its camera scans the work area), D2D (two
-// robots deliver a parcel, talking to the edge), waveSLAM (mmWave bounces off the glass and maps it),
-// passive sensing (Wi-Fi waves sense a person walking). Line-drawing style; the highlight blue only for
+// over 5G), RODEO (cleans up trash, is paid on-chain, buys charging), ALFRED (sees the page, projects
+// guidance), PUPPET (a VR user moves the cylinder to the shelf through TIAGo's replica, the trial
+// logged), ONCE (neutral: its camera scans the work area), D2D (two robots deliver a parcel, talking to
+// the edge), waveSLAM (mmWave bounces off the glass and maps it), passive sensing (Wi-Fi waves sense a person walking). Line-drawing style; the highlight blue only for
 // what FoReCo forecasts, the twin and PUPPET's replica. With reduced motion, and in the icons, each
 // story holds its key frame.
 
@@ -294,12 +297,6 @@ const smooth = (x: number) => {
   const c = Math.min(1, Math.max(0, x));
   return c * c * (3 - 2 * c);
 };
-/** Points on an arch from a to b, raised `lift` at the middle. */
-const arch = (a: THREE.Vector3, b: THREE.Vector3, lift: number, n = 12) =>
-  Array.from({ length: n + 1 }, (_, i) => {
-    const f = i / n;
-    return a.clone().lerp(b, f).setY(a.y + (b.y - a.y) * f + lift * Math.sin(Math.PI * f));
-  });
 const dashes = (pts: THREE.Vector3[], dash = 0.05, gap = 0.04) => pts.slice(1).flatMap((p, i) => dashed(pts[i], p, dash, gap));
 const lines = (wires: number[]): ModelParts => ({ solids: [], wires });
 const bx = (w: number, h: number, d: number, x = 0, y0 = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y0 + h / 2, z);
@@ -333,46 +330,179 @@ function scanner(add: ReturnType<typeof storyKit>['add'], parent: THREE.Object3D
   };
 }
 
+/** Joint values eased between keyframes [time, values]; held before the first and after the last. */
+function keyed(keys: [number, number[]][], time: number): number[] {
+  if (time <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) {
+    const [t1, b] = keys[i];
+    if (time < t1) {
+      const [t0, a] = keys[i - 1];
+      return mixQ(a, b, smooth((time - t0) / (t1 - t0)));
+    }
+  }
+  return keys[keys.length - 1][1];
+}
+
+/** A rigid-body chain (src/chain.ts) under `parent`, one node per body; set(q) poses it. */
+function chainRig(bodies: THREE.BufferGeometry[][], chain: Chain, parent: THREE.Object3D, root: THREE.Matrix4, opts: Omit<Piece, 'node' | 'parts'> = {}) {
+  const nodes = chain.map(() => {
+    const n = node(parent);
+    n.matrixAutoUpdate = false;
+    return n;
+  });
+  const pieces: Piece[] = bodies.flatMap((g, i) => (g.length ? [{ node: nodes[i], parts: { solids: g, wires: [] }, ...opts }] : []));
+  const mats = chain.map(() => new THREE.Matrix4());
+  return {
+    pieces,
+    mats,
+    set(q: number[]) {
+      chainPose(chain, q, root, mats).forEach((m, i) => {
+        nodes[i].matrix.copy(m);
+        nodes[i].matrixWorldNeedsUpdate = true;
+      });
+    },
+  };
+}
+
+/** The chain's body meshes (scans/cad/<robot>/), or null if any file is missing or fails to load. */
+async function loadChain(chain: Chain, files: Record<string, string>): Promise<THREE.BufferGeometry[][] | null> {
+  const urls = chain.map((b) => (b.file ? modelUrl(b.file, files) : null));
+  if (chain.some((b, i) => b.file && !urls[i])) return null;
+  try {
+    return await Promise.all(urls.map((u, i) => (u ? loadModelGeometries(u, chain[i].file!, 1, false) : [])));
+  } catch (err) {
+    console.warn('Could not load a robot link file.', err);
+    return null;
+  }
+}
+
+/** A robot on the floor at (x, z) facing yaw (0: +x, π/2: -z), from a keyed [x, z, yaw]. */
+const placeBase = (n: THREE.Object3D, [x, z, yaw]: number[]) => {
+  n.position.set(x, 0, z);
+  n.rotation.y = yaw;
+  n.updateMatrix();
+};
+const FACE_X = 0;
+const FACE_WALL = Math.PI / 2; // facing -z
+const FACE_ROOM = -Math.PI / 2; // facing +z
+
+// RODEO's Panther + ViperX 300S. Arm poses solved offline (scipy least squares on the official URDF):
+// folded "sleep", above and at the trash on the floor, carrying it, presenting it at iTrash, dropping it.
+const VX = {
+  sleep: [0, -1.88, 1.5, 0, 0.8, 0],
+  floorAbove: [0, 0.951, 0.208, 0, 0.411, 0],
+  floor: [0, 1.257, -0.01, 0, 0.323, 0],
+  carry: [0, -0.772, 0.88, 0, 0.185, 0],
+  present: [0, -0.365, -0.678, 0, 1.328, 0],
+  drop: [0, -0.129, -0.834, 0, 1.426, 0],
+};
+const VX_TOOL = V(0.1072, 0, 0); // between the fingertips, in the gripper body's frame
+const PANTHER_FLOOR = 0.192; // base_link above the floor (wheel radius)
+const PANTHER = new THREE.Matrix4().makeTranslation(0, PANTHER_FLOOR, 0).multiply(Z_UP_TO_Y_UP);
+const ARM_MOUNT = PANTHER.clone().multiply(new THREE.Matrix4().makeTranslation(0.2, 0, 0.19)); // on the deck, forward
+
 /**
- * RODEO: the docked robot submits a proof of its finished task (a light pulse) to the DAO on the
- * blockchain (a chain of blocks above the desk); once verified a new block joins the chain and the
- * robot is paid a token, which it spends on the charger; its battery fills.
+ * RODEO (pre-print Sec. IV): the organization's task is cleaning, the robot does it and is paid for it.
+ * The Panther undocks, picks a piece of trash off the floor, drives it to iTrash, whose camera checks it
+ * as it drops in; the robot submits that as its proof to the DAO (a light pulse up to the chain over the
+ * desk), a new block is added and the robot is paid a token. Its battery has run down doing the work,
+ * so it drives back to the charger, pays the token for charging, and the battery fills. The Panther is
+ * mecanum-wheeled: it strafes back along the front of the desk.
  */
-function rodeoStory(): Story {
+function rodeoStory(panther: THREE.BufferGeometry[] | null, arm: THREE.BufferGeometry[][] | null): Story {
   const { root, pieces, add } = storyKit();
-  const { robot, charger } = RODEO;
-  const from = V(robot.x, 0.62, robot.z);
+  const { dock, charger, item, lens, binTop } = RODEO;
+  const robot = node(root);
+  robot.matrixAutoUpdate = false;
+  if (panther) {
+    const body = add(robot, { solids: panther, wires: [] }, { crease: 40 });
+    body.matrixAutoUpdate = false;
+    body.matrix.copy(PANTHER);
+  } else add(robot, rodeo()); // the code stand-in, arm folded
+  const rig = chainRig(arm ?? [], VX300S as Chain, robot, ARM_MOUNT, { crease: 40 });
+  pieces.push(...rig.pieces);
+  const BASE: [number, number[]][] = [
+    [0, [dock.x, dock.z, FACE_WALL]],
+    [0.7, [-0.9, 1.1, FACE_X]],
+    [1.4, [item.x, item.z - 0.6, FACE_ROOM]], // the trash 0.6 m ahead, the arm towards the viewer
+    [2.7, [item.x, item.z - 0.6, FACE_ROOM]],
+    [3.6, [1.075, 0.9, FACE_WALL]], // at iTrash
+    [4.6, [1.075, 0.9, FACE_WALL]],
+    [5.2, [1.0, 1.55, FACE_WALL]],
+    [6.3, [dock.x, 1.55, FACE_WALL]], // strafing
+    [6.9, [dock.x, dock.z, FACE_WALL]],
+  ];
+  const ARM: [number, number[]][] = [
+    [1.4, VX.sleep], [1.9, VX.floorAbove], [2.2, VX.floor], [2.7, VX.carry],
+    [3.6, VX.carry], [3.9, VX.present], [4.1, VX.drop], [4.6, VX.sleep],
+  ];
+  const trash = add(root, { solids: [new THREE.CylinderGeometry(0.033, 0.033, 0.12, 16)], wires: [] }, { crease: 40 });
+  const GRIP = 0.022; // the gripper holds the can this far above its middle
+  // iTrash's camera checks the item as it is presented: a dashed sight line from the lens.
+  const sight = add(root, lines(dashed(V(0, 0, 0), V(0, 0, 1), 0.04, 0.04)), SIGN);
+  // The DAO: a chain of blocks above the desk; the newest joins once the proof is verified.
   const S = 0.06;
-  const chain = [0.34, 0.18, 0.02, -0.14].map((x) => V(x, 1.5, -0.3));
-  const newest = V(-0.3, 1.5, -0.3);
-  for (const b of chain) add(root, { solids: [bx(S, S, S)], wires: [] }, SIGN).position.copy(b);
+  const chainY = 1.5;
+  const blocks = [0.34, 0.18, 0.02, -0.14].map((x) => V(x, chainY, -0.3));
+  const newest = V(-0.3, chainY, -0.3);
+  for (const b of blocks) add(root, { solids: [bx(S, S, S)], wires: [] }, SIGN).position.copy(b);
   const block = add(root, { solids: [bx(S, S, S)], wires: [] }, SIGN);
   block.position.copy(newest);
-  const links = [...chain, newest].slice(1).flatMap((b, i) => [chain[i].x - S / 2, 1.5 + S / 2, -0.3, b.x + S / 2, 1.5 + S / 2, -0.3]);
-  add(root, lines(links), SIGN);
-  const toDao = arch(from, newest.clone().setY(1.5 - 0.01), 0.3);
-  const toCharger = arch(from, charger, 0.15, 6);
-  add(root, lines([...dashes(toDao), ...dashes(toCharger)]), SIGN);
+  add(root, lines([...blocks, newest].slice(1).flatMap((b, i) => [blocks[i].x - S / 2, chainY + S / 2, -0.3, b.x + S / 2, chainY + S / 2, -0.3])), SIGN);
   const proof = add(root, ball(PULSE), DATA);
   const token = add(root, ball(PULSE), TOKEN);
-  // Battery standing above the robot: four empty cells, filled (ink) as it charges, and its terminal.
-  const cellY = [0, 1, 2, 3].map((i) => 0.95 + i * 0.055);
-  add(root, { solids: [...cellY.map((y) => bx(0.045, 0.045, 0.045, robot.x, y, robot.z)), bx(0.02, 0.012, 0.02, robot.x, 0.95 + 4 * 0.055 - 0.01, robot.z)], wires: [] }, SIGN);
-  const cells = cellY.map((y) => add(root, { solids: [bx(0.047, 0.047, 0.047, robot.x, y - 0.001, robot.z)], wires: [] }, TOKEN));
-  const [dDao, dCharger] = [lengthOf(toDao), lengthOf(toCharger)];
+  // Battery standing on the back of the deck: four cells, filled (ink) by charge.
+  const cellY = [0, 1, 2, 3].map((i) => 0.42 + i * 0.055); // from the deck up
+  add(robot, { solids: [...cellY.map((y) => bx(0.045, 0.045, 0.045, -0.28, y, 0)), bx(0.02, 0.012, 0.02, -0.28, cellY[3] + 0.045, 0)], wires: [] }, SIGN);
+  const cells = cellY.map((y) => add(robot, { solids: [bx(0.047, 0.047, 0.047, -0.28, y - 0.001, 0)], wires: [] }, TOKEN));
+  const onTop = V(-0.28, cellY[3] + 0.1, 0);
+
+  const tip = new THREE.Vector3();
+  const top = new THREE.Vector3();
+  const blockAt = newest.clone().setY(chainY - 0.01);
+  const fly = (a: THREE.Vector3, b: THREE.Vector3, f: number, lift: number) => {
+    f = Math.min(1, Math.max(0, f)); // hidden pulses stay put too: the zoom frames everything the setup draws
+    return a.clone().lerp(b, f).setY(a.y + (b.y - a.y) * f + lift * Math.sin(Math.PI * f));
+  };
+  // Where the gripper lets go (it is still, over the opening, at 4.1 s).
+  placeBase(robot, keyed(BASE, 4.1));
+  rig.set(keyed(ARM, 4.1));
+  const release = VX_TOOL.clone().applyMatrix4(rig.mats[6]).applyMatrix4(robot.matrix);
+  release.y -= GRIP;
 
   const update = (t: number) => {
     const time = loopT(t);
-    proof.visible = time > 0.2 && time < 1.8;
-    if (proof.visible) proof.position.copy(along(toDao, ((time - 0.2) / 1.6) * dDao));
-    block.visible = time >= 1.9;
-    token.visible = time > 2.5 && time < 5.2;
-    if (time < 4.2) token.position.copy(along(toDao, (1 - (time - 2.5) / 1.6) * dDao));
-    else token.position.copy(along(toCharger, Math.min(1, (time - 4.3) / 0.8) * dCharger));
-    const lit = time < 5.4 ? 1 : Math.min(4, 2 + Math.floor((time - 5.4) / 0.7));
+    placeBase(robot, keyed(BASE, time));
+    rig.set(keyed(ARM, time));
+    tip.copy(VX_TOOL).applyMatrix4(rig.mats[6]).applyMatrix4(robot.matrix);
+    top.copy(onTop).applyMatrix4(robot.matrix);
+    // The trash: on the floor, carried, dropped into iTrash's nearest opening, then gone (a new piece next loop).
+    trash.visible = time < 4.35;
+    if (time < 2.2) trash.position.set(item.x, 0.06, item.z);
+    else if (time < 4.1) trash.position.copy(tip).y -= GRIP;
+    else {
+      const f = Math.min(1, (time - 4.1) / 0.25);
+      trash.position.copy(release).setY(release.y + (binTop - release.y) * f * f);
+    }
+    sight.visible = time > 3.7 && time < 4.1;
+    if (sight.visible) {
+      const d = trash.position.clone().sub(lens);
+      sight.position.copy(lens);
+      sight.scale.set(1, 1, d.length());
+      sight.quaternion.setFromUnitVectors(V(0, 0, 1), d.normalize());
+    }
+    proof.visible = time > 4.2 && time < 4.9;
+    if (proof.visible) proof.position.copy(fly(top, blockAt, (time - 4.2) / 0.7, 0.25));
+    block.visible = time >= 4.9;
+    token.visible = time > 4.9 && time < 7.2;
+    if (time < 5.6) token.position.copy(fly(blockAt, top, (time - 4.9) / 0.7, 0.25));
+    else if (time < 6.9) token.position.copy(top);
+    else token.position.copy(fly(top, charger, (time - 6.9) / 0.3, 0.1));
+    const lit = time < 2.2 ? 4 : time < 4.1 ? 3 : time < 7.4 ? 2 : time < 7.8 ? 3 : 4;
     cells.forEach((c, i) => (c.visible = i < lit));
   };
-  return { root, pieces, key: 4.7, update };
+  update(4);
+  return { root, pieces, key: 4, update };
 }
 
 /**
@@ -411,40 +541,92 @@ function alfredStory(): Story {
   return { root, pieces, key: 5.6, update };
 }
 
+// TIAGo's arm (torso lift, then arm_1..7). Poses solved offline (scipy least squares on the official URDF):
+// PAL's tucked "home", above and at the cylinder; then the same grasp lifted / lowered by the torso, so
+// carrying and placing on the shelf move only the base and the torso.
+const TIAGO = {
+  home: [0.15, 0.2, -1.34, -0.2, 1.94, -1.57, 1.37, 0],
+  above: [0.2, 0.551, -1.571, -0.959, 2.356, 0.272, 1.267, 0.605],
+  grasp: [0.2, 0.987, -1.264, -1.667, 2.287, 0.681, 1.257, 0.736], // gripper 0.6 m ahead, 0.15 m left, 0.8 m up
+};
+const torsoAt = (q: number[], lift: number) => [lift, ...q.slice(1)];
+const TIAGO_TOOL = V(0, 0, 0.193); // between the fingertips, in arm_7's frame
+
 /**
- * PUPPET: the lab is continuously synced to its VR replica (blue, floating above): pulses run from the
- * tracked cylinder and the robot's marker cluster up to the replica, and the trial is logged row by row
- * and validated (a tick).
+ * PUPPET (arXiv 2611.26350): a remote user in VR controls the physical TIAGo through its synchronized
+ * virtual replica (blue, floating above), and every trial is recorded and validated. The task is the
+ * paper's: from its home pose 1.7 m away, TIAGo drives to the table, picks up the plastic cylinder,
+ * carries it to the shelf and places it there. The replica moves a moment ahead (commands flow from VR
+ * to the robot, light pulses down to it); the trial log fills as each step is done, then a tick (the
+ * trial is validated).
  */
-function puppetStory(): Story {
+function puppetStory(bodies: THREE.BufferGeometry[][] | null): Story {
   const { root, pieces, add } = storyKit();
   const { top, tableZ, cylinder, home, shelf } = PUPPET;
+  const chain = TIAGO_CHAIN as Chain;
+  // Without the link files, the code stand-in rides on the base (arm tucked).
+  const robotBodies = bodies ?? [[...tiago().solids.map((g) => g.clone().rotateY(Math.PI / 2).applyMatrix4(Z_UP_TO_Y_UP.clone().invert()))], ...chain.slice(1).map(() => [])];
+  const BASE: [number, number[]][] = [
+    [0, [home.x, home.z, FACE_WALL]],
+    [1.6, [0, tableZ + 0.65, FACE_WALL]], // the cylinder 0.6 m ahead, 0.15 m to the left
+    [3.1, [0, tableZ + 0.65, FACE_WALL]],
+    [3.9, [-0.05, 0.3, 0.75 * Math.PI]],
+    [4.6, [-0.12, 0.2, Math.PI]],
+    [5.0, [-0.35, 0.2, Math.PI]], // the cylinder over the middle shelf
+    [5.5, [-0.35, 0.2, Math.PI]],
+    [5.9, [-0.15, 0.2, Math.PI]],
+    [6.7, [-0.15, 0.2, Math.PI]],
+    [7.3, [-0.05, 0.6, 0.75 * Math.PI]],
+    [7.8, [home.x, home.z, FACE_WALL]],
+  ];
+  const lift = torsoAt(TIAGO.grasp, 0.35);
+  const ARM: [number, number[]][] = [
+    [1.6, TIAGO.home], [2.1, TIAGO.above], [2.5, TIAGO.grasp], [2.7, TIAGO.grasp], [3.1, lift],
+    [5.0, lift], [5.4, torsoAt(TIAGO.grasp, 0.3)], [5.9, torsoAt(TIAGO.grasp, 0.3)], [6.7, TIAGO.home],
+  ];
+  const cylinderParts = (): ModelParts => {
+    const wires: number[] = [];
+    const solids: THREE.BufferGeometry[] = [new THREE.CylinderGeometry(0.035, 0.035, 0.12, 20)];
+    for (let i = 0; i < 4; i++) { // OptiTrack marker cluster on top
+      const a = (i / 4) * 2 * Math.PI + 0.4;
+      const m = V(0.03 * Math.cos(a), 0.09 + (i % 2) * 0.015, 0.03 * Math.sin(a));
+      wires.push(0, 0.06, 0, ...m.toArray());
+      solids.push(new THREE.SphereGeometry(0.007, 8, 6).translate(m.x, m.y, m.z));
+    }
+    return { solids, wires };
+  };
+
+  // The real lab: TIAGo and the cylinder.
+  const base = node(root);
+  base.matrixAutoUpdate = false;
+  const rig = chainRig(robotBodies, chain, base, Z_UP_TO_Y_UP, { crease: 45 });
+  pieces.push(...rig.pieces);
+  const cyl = add(root, cylinderParts(), { crease: 40 });
+
+  // The VR replica, scaled down above the lab: table, shelf, TIAGo and the cylinder, in blue.
   const k = 0.28;
-  const C = V(0.4, 0, 0);
+  const C = V(-0.25, 0, 0); // the middle of the setup
   const O = V(0.35, 2.45, -0.1); // high enough to float clear of the real table from the default view
   const toReplica = (p: THREE.Vector3) => p.clone().sub(C).multiplyScalar(k).add(O);
   const replica = node(root);
   replica.position.copy(O.clone().sub(C.clone().multiplyScalar(k)));
   replica.scale.setScalar(k);
+  const blue = { color: BLUE, thin: true, crease: 85 };
   const solids = [
     bx(1.2, 0.03, 0.6, 0, top - 0.03, tableZ),
     ...[-1, 1].flatMap((sx) => [-1, 1].map((sz) => bx(0.04, top - 0.03, 0.04, sx * 0.54, 0, tableZ + sz * 0.24))),
     ...[0.08, 0.45, 0.82, 1.18].map((y) => bx(0.4, 0.02, 0.8, shelf.x, y, shelf.z)),
     ...[-1, 1].flatMap((dx) => [-1, 1].map((dz) => bx(0.03, 1.2, 0.03, shelf.x + dx * 0.185, 0, shelf.z + dz * 0.385))),
-    new THREE.CylinderGeometry(0.035, 0.035, 0.12, 16).translate(cylinder.x, top + 0.06, cylinder.z),
-    new THREE.CylinderGeometry(0.27, 0.27, 0.3, 24).translate(home.x, 0.15, home.z), // TIAGo: base, torso, head
-    bx(0.26, 0.75, 0.24, home.x, 0.3, home.z),
-    bx(0.2, 0.15, 0.18, home.x, 1.05, home.z),
   ];
-  add(replica, { solids, wires: [-0.6, 0, -1.3, 1.6, 0, -1.3, 1.6, 0, -1.3, 1.6, 0, 1.4, 1.6, 0, 1.4, -0.6, 0, 1.4, -0.6, 0, 1.4, -0.6, 0, -1.3] }, { color: BLUE, thin: true });
-  // Sync pulses: from the cylinder's markers and the robot's base markers to the same spots in the replica.
-  const routes = [
-    [V(cylinder.x, top + 0.18, cylinder.z), toReplica(V(cylinder.x, top + 0.12, cylinder.z))],
-    [V(home.x, 0.36, home.z + 0.12), toReplica(V(home.x, 1.2, home.z))],
-  ];
-  add(root, lines(routes.flatMap((r) => dashes(r, 0.04, 0.05))), SIGN);
-  const pulses = Array.from({ length: 4 }, () => add(root, ball(PULSE), DATA));
-  // The trial log beside the replica, in the plane facing the default view: four rows, then a tick.
+  add(replica, { solids, wires: [-1.3, 0, -1.3, 0.9, 0, -1.3, 0.9, 0, -1.3, 0.9, 0, 1.4, 0.9, 0, 1.4, -1.3, 0, 1.4, -1.3, 0, 1.4, -1.3, 0, -1.3] }, blue);
+  const twinBase = node(replica);
+  twinBase.matrixAutoUpdate = false;
+  const twin = chainRig(robotBodies, chain, twinBase, Z_UP_TO_Y_UP, blue);
+  pieces.push(...twin.pieces);
+  const twinCyl = add(replica, { solids: [new THREE.CylinderGeometry(0.035, 0.035, 0.12, 20)], wires: [] }, blue);
+  // Commands from VR down to the robot: light pulses from the replica's TIAGo to the real one.
+  const pulses = [0, 1, 2].map(() => add(root, ball(PULSE), DATA));
+  // The trial log beside the replica, in the plane facing the default view: a row per step, then a tick.
   const u = V(1, 0, -1).normalize();
   const L = O.clone().add(V(0.55, 0.32, -0.25));
   const rows = [0, 1, 2, 3].map((i) => {
@@ -452,23 +634,36 @@ function puppetStory(): Story {
     return add(root, lines([...a.toArray(), ...a.clone().addScaledVector(u, i === 3 ? 0.08 : 0.14).toArray()]), SIGN);
   });
   const t0 = L.clone().add(V(0, -0.3, 0));
-  const tick = add(root, lines([...t0.toArray(), ...t0.clone().addScaledVector(u, 0.035).add(V(0, -0.035, 0)).toArray(),
-    ...t0.clone().addScaledVector(u, 0.035).add(V(0, -0.035, 0)).toArray(), ...t0.clone().addScaledVector(u, 0.1).add(V(0, 0.05, 0)).toArray()]), SIGN);
+  const t1 = t0.clone().addScaledVector(u, 0.035).add(V(0, -0.035, 0));
+  const tick = add(root, lines([...t0.toArray(), ...t1.toArray(), ...t1.toArray(), ...t0.clone().addScaledVector(u, 0.1).add(V(0, 0.05, 0)).toArray()]), SIGN);
 
-  const SPAWN = 0.4;
-  const TRAVEL = 0.8;
+  /** Poses the base and arm at `time` and returns the fingertips in the setup frame. */
+  const pose = (n: THREE.Object3D, r: ReturnType<typeof chainRig>, time: number) => {
+    placeBase(n, keyed(BASE, time));
+    r.set(keyed(ARM, time));
+    return TIAGO_TOOL.clone().applyMatrix4(r.mats[8]).applyMatrix4(n.matrix);
+  };
+  const onTable = cylinder.clone().setY(top + 0.06);
+  const onShelf = pose(base, rig, 5.5);
+  const held = (time: number, tip: THREE.Vector3) => (time < 2.5 ? onTable : time < 5.5 ? tip : onShelf);
+  const LEAD = 0.2; // the replica moves this far ahead: the user acts in VR, the robot follows
   const update = (t: number) => {
     const time = loopT(t);
+    cyl.position.copy(held(time, pose(base, rig, time)));
+    const ahead = loopT(time + LEAD);
+    twinCyl.position.copy(held(ahead, pose(twinBase, twin, ahead)));
+    const head = V(base.position.x, 1.15, base.position.z);
+    const from = toReplica(V(twinBase.position.x, 1.15, twinBase.position.z));
     pulses.forEach((p, i) => {
-      const tau = (time + i * SPAWN) % (pulses.length * SPAWN); // each pulse restarts every 1.6 s, staggered
-      p.visible = tau < TRAVEL;
-      const [a, b] = routes[i % 2];
-      if (p.visible) p.position.copy(a).lerp(b, tau / TRAVEL);
+      const f = ((time + i * 0.2) % 0.6) / 0.45; // one every 0.2 s, 0.45 s on the way
+      p.visible = f < 1;
+      if (p.visible) p.position.copy(from).lerp(head, f);
     });
-    rows.forEach((r, i) => (r.visible = time > 1.4 * (i + 1)));
-    tick.visible = time > 6.4;
+    [1.6, 2.5, 5.0, 5.5].forEach((at, i) => (rows[i].visible = time > at));
+    tick.visible = time > 6.0;
   };
-  return { root, pieces, key: 7, update };
+  update(5.3); // the key frame: placing the cylinder on the shelf
+  return { root, pieces, key: 5.3, update };
 }
 
 /** ONCE (neutral: its card has no detail yet): the depth camera on its tripod scans the taped work area. */
@@ -480,6 +675,15 @@ function onceStory(): Story {
 }
 
 /** TurtleBot 2 CAD (or its code stand-in) as geometry, front +x. */
+async function loadPanther(files: Record<string, string>): Promise<THREE.BufferGeometry[] | null> {
+  const url = modelUrl('panther-0.glb', files);
+  if (!url) return null;
+  return loadModelGeometries(url, 'panther-0.glb', 1, false).catch((err) => {
+    console.warn('Could not load panther-0.glb; drawing the stand-in.', err);
+    return null;
+  });
+}
+
 async function loadTurtlebot(files: Record<string, string>): Promise<THREE.BufferGeometry[]> {
   const url = modelUrl('turtlebot2.glb', files);
   if (url) {
@@ -605,11 +809,11 @@ export async function buildStory(robot: NonNullable<Project['robot']>, files: Re
       return robot.shape === 'foreco-teleop' ? forecoStory(links) : twinStory(links);
     }
     case 'rodeo-station':
-      return rodeoStory();
+      return rodeoStory(await loadPanther(files), await loadChain(VX300S as Chain, files));
     case 'alfred-desk':
       return alfredStory();
     case 'puppet-setup':
-      return puppetStory();
+      return puppetStory(await loadChain(TIAGO_CHAIN as Chain, files));
     case 'once-setup':
       return onceStory();
     case 'd2d-delivery':

@@ -46,15 +46,27 @@ visitors, collaborators and reviewers looking at Milan's work. Solo repo.
   symbols (a few cm), the lost mark a small x; highlight blue only for FoReCo's forecast packet and
   the twin (blue outline drawing on the screen). The selected story setup stays in ink so the blue
   stays distinct.
-- Every setup has an 8 s story (2026-11-28, `src/stories.ts`), from its paper/video: RODEO proof →
-  new block → token → charger → battery fills; ALFRED webcam scans the page, projector adds guidance
-  rows; PUPPET syncs to a blue VR replica floating above (trial logged, tick); ONCE neutral (its camera
+- Every setup has an 8 s story (2026-11-28, `src/stories.ts`), from its paper/video: ALFRED webcam
+  scans the page, projector adds guidance rows; ONCE neutral (its camera
   scans the taped area: no content yet); D2D robots carry the parcel to the drop point and back, pulses
   to an edge mast mark; waveSLAM drives along the glass (TurtleBot turned to drive along z, radios
   facing the glass), bounces map the glass; passive sensing: waves ripple, the person walks across and
   back, framed while detected, CSI pulses to the laptop. Moving hardware (TurtleBots, parcel, walker)
   lives in the story, not the static model; the hit box and marker count story hardware and static
   line work. waveSLAM's bounce point is at 0.9 m: above that the glass wall's top rail hides marks.
+- RODEO and PUPPET redone (2026-11-28, job 14) so the real robot does the paper's task:
+  - RODEO: the Panther (mecanum: it strafes) undocks, its ViperX picks a can off the floor (facing the
+    viewer so the pick shows), drops it into iTrash (camera sight line), proof pulse → new block →
+    token back, drives home, pays the charger, battery fills. iTrash (ported from cyphy-life-3d) stands
+    right of the desk, camera tower at the wall end; RODEO moved to z = -0.2 to keep PUPPET clear.
+  - PUPPET: TIAGo drives 1.7 m from home to the table, the arm unfolds and grasps the cylinder, the torso
+    lifts it, the base turns to the shelf, the torso lowers it on, the arm tucks, it drives home. The
+    blue replica above leads by 0.2 s (the VR user acts, the robot follows; command pulses down), the
+    log fills per step, tick when placed. The shelf is at local x = -0.95 by the left wall so its open
+    side faces the default view (at +x it hid the placing).
+  - Both arms are posed from official URDFs split per rigid body (`scripts/cad/links.py` →
+    `scans/cad/tiago/`, `scans/cad/rodeo/`, chains in their JSON, FK in `src/chain.ts`); arm poses
+    were solved offline by least squares against the URDF and are hard-coded in `src/stories.ts`.
 - Select-to-zoom (2026-11-28): selecting any project eases the camera in until everything its setup
   draws (incl. links, routes, rays, waves) fits the stage with ~15% margin; switching projects glides
   between them; closing eases out; reduced motion jumps. Idle mode stays zoomed out on purpose. With
@@ -104,4 +116,4 @@ visitors, collaborators and reviewers looking at Milan's work. Solo repo.
   projects as cards with YouTube embeds, plus a project index under the intro; then drew all 5 in
   the scene and switched embeds to click-to-load thumbnails. 2026-11-27: removed the truss; redrew
   the 5 with real hardware. 2026-11-28: stories for FoReCo and the twin, select-to-zoom, then
-  stories for the other 7.
+  stories for the other 7; RODEO and PUPPET redone with jointed robots doing the papers' tasks.
