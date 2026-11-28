@@ -1,18 +1,25 @@
 import * as THREE from 'three';
 import { drawSolids, type Style } from './room';
-import { FORECO, TWIN, dashed, type ModelParts } from './models';
+import {
+  ALFRED, D2D, FORECO, ONCE, PASSIVE, PUPPET, RODEO, TB2_TOP, TWIN, WAVE,
+  d2dKit, d2dParcel, dashed, dashedArc, person, turtlebot2Standin, waveKit, type ModelParts,
+} from './models';
 import { NIRYO_LINKS, niryoGripper, niryoPose, niryoTip, pickAndPlace } from './niryo';
 import { loadModelGeometries, type Robot } from './robots';
 import { modelUrl, type Project } from './ui';
 
-// Short looping stories for setups whose meaning is in what happens, not in the hardware alone:
-// FoReCo (lost remote-control commands, forecast and filled in) and the digital twin (the arm mirrored
-// over 5G). Line-drawing style; the highlight blue only for what FoReCo forecasts and for the twin.
-// With reduced motion, and in the icons, each story holds its key frame.
+// Short looping stories, one per setup, showing what each project does (from its paper or video):
+// FoReCo (lost remote-control commands, forecast and filled in), the digital twin (the arm mirrored
+// over 5G), RODEO (proof, token, charging), ALFRED (sees the page, projects guidance), PUPPET (the lab
+// synced to a VR replica, the trial logged), ONCE (neutral: its camera scans the work area), D2D (two
+// robots deliver a parcel, talking to the edge), waveSLAM (mmWave bounces off the glass and maps it),
+// passive sensing (Wi-Fi waves sense a person walking). Line-drawing style; the highlight blue only for
+// what FoReCo forecasts, the twin and PUPPET's replica. With reduced motion, and in the icons, each
+// story holds its key frame.
 
 export const STORY_PERIOD = 8; // seconds per loop
-/** Setups with a story: selecting one eases the camera in on it (src/main.ts). */
-export const STORY_SHAPES = new Set(['foreco-teleop', 'digital-twin']);
+/** Stories drawn in blue: selected, these setups stay in ink so the blue stays distinct (src/main.ts). */
+export const STORY_SHAPES = new Set(['foreco-teleop', 'digital-twin', 'puppet-setup']);
 const BLUE = 0x1769d1; // the site's highlight blue (--blue)
 const INK = 0x2a2c30;
 const PAPER = 0xffffff;
@@ -279,12 +286,341 @@ function twinStory(links: THREE.BufferGeometry[][]): Story {
   return { root, pieces, key: 1.9, update };
 }
 
-/** The story for this robot's setup, if it has one (loads the arm's link files). */
+// --- The other seven setups -------------------------------------------------------------------------
+
+const PULSE = 0.032; // data pulses and tokens on the overlays: big enough to read from the whole-room view
+const loopT = (t: number) => ((t % STORY_PERIOD) + STORY_PERIOD) % STORY_PERIOD;
+const smooth = (x: number) => {
+  const c = Math.min(1, Math.max(0, x));
+  return c * c * (3 - 2 * c);
+};
+/** Points on an arch from a to b, raised `lift` at the middle. */
+const arch = (a: THREE.Vector3, b: THREE.Vector3, lift: number, n = 12) =>
+  Array.from({ length: n + 1 }, (_, i) => {
+    const f = i / n;
+    return a.clone().lerp(b, f).setY(a.y + (b.y - a.y) * f + lift * Math.sin(Math.PI * f));
+  });
+const dashes = (pts: THREE.Vector3[], dash = 0.05, gap = 0.04) => pts.slice(1).flatMap((p, i) => dashed(pts[i], p, dash, gap));
+const lines = (wires: number[]): ModelParts => ({ solids: [], wires });
+const bx = (w: number, h: number, d: number, x = 0, y0 = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y0 + h / 2, z);
+const SIGN = { color: INK }; // overlay marks keep their ink when the setup is hovered or selected
+const DATA = { fill: PAPER, color: INK }; // a light data pulse
+const TOKEN = { fill: INK, color: INK }; // a solid token
+
+/** A story's root and pieces, and `add` to put a piece on a new node under `parent`. */
+function storyKit() {
+  const root = new THREE.Group();
+  const pieces: Piece[] = [];
+  const add = (parent: THREE.Object3D, parts: ModelParts, opts: Omit<Piece, 'node' | 'parts'> = {}) => {
+    const n = node(parent);
+    pieces.push({ node: n, parts, ...opts });
+    return n;
+  };
+  return { root, pieces, add };
+}
+
+/** A camera's view of a rectangle on the surface y: dashed lines to its corners and a line sweeping across it (along z). */
+function scanner(add: ReturnType<typeof storyKit>['add'], parent: THREE.Object3D, eye: THREE.Vector3, [x0, z0, x1, z1]: readonly number[], y: number) {
+  const corners = [V(x0, y, z0), V(x1, y, z0), V(x1, y, z1), V(x0, y, z1)];
+  const cone = add(parent, lines(corners.flatMap((c) => dashed(eye, c, 0.03, 0.03))), SIGN);
+  const line = add(parent, lines([x0, y + 0.002, 0, x1, y + 0.002, 0]), SIGN);
+  return {
+    cone,
+    line,
+    sweep(f: number) {
+      line.position.z = z0 + (z1 - z0) * f;
+    },
+  };
+}
+
+/**
+ * RODEO: the docked robot submits a proof of its finished task (a light pulse) to the DAO on the
+ * blockchain (a chain of blocks above the desk); once verified a new block joins the chain and the
+ * robot is paid a token, which it spends on the charger; its battery fills.
+ */
+function rodeoStory(): Story {
+  const { root, pieces, add } = storyKit();
+  const { robot, charger } = RODEO;
+  const from = V(robot.x, 0.62, robot.z);
+  const S = 0.06;
+  const chain = [0.34, 0.18, 0.02, -0.14].map((x) => V(x, 1.5, -0.3));
+  const newest = V(-0.3, 1.5, -0.3);
+  for (const b of chain) add(root, { solids: [bx(S, S, S)], wires: [] }, SIGN).position.copy(b);
+  const block = add(root, { solids: [bx(S, S, S)], wires: [] }, SIGN);
+  block.position.copy(newest);
+  const links = [...chain, newest].slice(1).flatMap((b, i) => [chain[i].x - S / 2, 1.5 + S / 2, -0.3, b.x + S / 2, 1.5 + S / 2, -0.3]);
+  add(root, lines(links), SIGN);
+  const toDao = arch(from, newest.clone().setY(1.5 - 0.01), 0.3);
+  const toCharger = arch(from, charger, 0.15, 6);
+  add(root, lines([...dashes(toDao), ...dashes(toCharger)]), SIGN);
+  const proof = add(root, ball(PULSE), DATA);
+  const token = add(root, ball(PULSE), TOKEN);
+  // Battery standing above the robot: four empty cells, filled (ink) as it charges, and its terminal.
+  const cellY = [0, 1, 2, 3].map((i) => 0.95 + i * 0.055);
+  add(root, { solids: [...cellY.map((y) => bx(0.045, 0.045, 0.045, robot.x, y, robot.z)), bx(0.02, 0.012, 0.02, robot.x, 0.95 + 4 * 0.055 - 0.01, robot.z)], wires: [] }, SIGN);
+  const cells = cellY.map((y) => add(root, { solids: [bx(0.047, 0.047, 0.047, robot.x, y - 0.001, robot.z)], wires: [] }, TOKEN));
+  const [dDao, dCharger] = [lengthOf(toDao), lengthOf(toCharger)];
+
+  const update = (t: number) => {
+    const time = loopT(t);
+    proof.visible = time > 0.2 && time < 1.8;
+    if (proof.visible) proof.position.copy(along(toDao, ((time - 0.2) / 1.6) * dDao));
+    block.visible = time >= 1.9;
+    token.visible = time > 2.5 && time < 5.2;
+    if (time < 4.2) token.position.copy(along(toDao, (1 - (time - 2.5) / 1.6) * dDao));
+    else token.position.copy(along(toCharger, Math.min(1, (time - 4.3) / 0.8) * dCharger));
+    const lit = time < 5.4 ? 1 : Math.min(4, 2 + Math.floor((time - 5.4) / 0.7));
+    cells.forEach((c, i) => (c.visible = i < lit));
+  };
+  return { root, pieces, key: 4.7, update };
+}
+
+/**
+ * ALFRED: the arm's webcam reads the handwritten page (its view and a line sweeping the page), then the
+ * projector on the arm puts AI guidance on the page beside the writing, line by line (dashed rows).
+ */
+function alfredStory(): Story {
+  const { root, pieces, add } = storyKit();
+  const { page, lens, webcam } = ALFRED;
+  const [hw, hd] = [0.105, 0.148];
+  const rectXZ = [page.x - hw, page.z - hd, page.x + hw, page.z + hd];
+  const y = page.y + 0.001;
+  // The user's handwriting: three zigzag rows at the top of the page.
+  const zig = (z: number, len: number) => Array.from({ length: 9 }, (_, i) => V(page.x - hw + 0.025 + (len * i) / 8, y, z + (i % 2 ? 0.006 : -0.006)));
+  add(root, lines([[-0.11, 0.15], [-0.08, 0.11], [-0.05, 0.14]].flatMap(([dz, len]) => {
+    const p = zig(page.z + dz, len);
+    return p.slice(1).flatMap((q, i) => [...p[i].toArray(), ...q.toArray()]);
+  })), SIGN);
+  const camera = scanner(add, root, webcam, rectXZ, y);
+  const beam = add(root, lines(
+    [V(rectXZ[0], y, rectXZ[1]), V(rectXZ[2], y, rectXZ[1]), V(rectXZ[2], y, rectXZ[3]), V(rectXZ[0], y, rectXZ[3])].flatMap((c) => dashed(lens, c, 0.03, 0.025)),
+  ), SIGN);
+  const rows = [[-0.01, 0.16], [0.03, 0.12], [0.07, 0.17], [0.11, 0.09]].map(([dz, len]) =>
+    add(root, lines(dashed(V(page.x - hw + 0.02, y, page.z + dz), V(page.x - hw + 0.02 + len, y, page.z + dz), 0.015, 0.01)), SIGN),
+  );
+
+  const update = (t: number) => {
+    const time = loopT(t);
+    const scanning = time > 0.3 && time < 2.0;
+    camera.cone.visible = camera.line.visible = scanning;
+    camera.sweep((time - 0.3) / 1.7);
+    const projecting = time > 2.4 && time < 7.4;
+    beam.visible = projecting;
+    rows.forEach((r, i) => (r.visible = projecting && time > 2.8 + 0.8 * i));
+  };
+  return { root, pieces, key: 5.6, update };
+}
+
+/**
+ * PUPPET: the lab is continuously synced to its VR replica (blue, floating above): pulses run from the
+ * tracked cylinder and the robot's marker cluster up to the replica, and the trial is logged row by row
+ * and validated (a tick).
+ */
+function puppetStory(): Story {
+  const { root, pieces, add } = storyKit();
+  const { top, tableZ, cylinder, home, shelf } = PUPPET;
+  const k = 0.28;
+  const C = V(0.4, 0, 0);
+  const O = V(0.35, 2.45, -0.1); // high enough to float clear of the real table from the default view
+  const toReplica = (p: THREE.Vector3) => p.clone().sub(C).multiplyScalar(k).add(O);
+  const replica = node(root);
+  replica.position.copy(O.clone().sub(C.clone().multiplyScalar(k)));
+  replica.scale.setScalar(k);
+  const solids = [
+    bx(1.2, 0.03, 0.6, 0, top - 0.03, tableZ),
+    ...[-1, 1].flatMap((sx) => [-1, 1].map((sz) => bx(0.04, top - 0.03, 0.04, sx * 0.54, 0, tableZ + sz * 0.24))),
+    ...[0.08, 0.45, 0.82, 1.18].map((y) => bx(0.4, 0.02, 0.8, shelf.x, y, shelf.z)),
+    ...[-1, 1].flatMap((dx) => [-1, 1].map((dz) => bx(0.03, 1.2, 0.03, shelf.x + dx * 0.185, 0, shelf.z + dz * 0.385))),
+    new THREE.CylinderGeometry(0.035, 0.035, 0.12, 16).translate(cylinder.x, top + 0.06, cylinder.z),
+    new THREE.CylinderGeometry(0.27, 0.27, 0.3, 24).translate(home.x, 0.15, home.z), // TIAGo: base, torso, head
+    bx(0.26, 0.75, 0.24, home.x, 0.3, home.z),
+    bx(0.2, 0.15, 0.18, home.x, 1.05, home.z),
+  ];
+  add(replica, { solids, wires: [-0.6, 0, -1.3, 1.6, 0, -1.3, 1.6, 0, -1.3, 1.6, 0, 1.4, 1.6, 0, 1.4, -0.6, 0, 1.4, -0.6, 0, 1.4, -0.6, 0, -1.3] }, { color: BLUE, thin: true });
+  // Sync pulses: from the cylinder's markers and the robot's base markers to the same spots in the replica.
+  const routes = [
+    [V(cylinder.x, top + 0.18, cylinder.z), toReplica(V(cylinder.x, top + 0.12, cylinder.z))],
+    [V(home.x, 0.36, home.z + 0.12), toReplica(V(home.x, 1.2, home.z))],
+  ];
+  add(root, lines(routes.flatMap((r) => dashes(r, 0.04, 0.05))), SIGN);
+  const pulses = Array.from({ length: 4 }, () => add(root, ball(PULSE), DATA));
+  // The trial log beside the replica, in the plane facing the default view: four rows, then a tick.
+  const u = V(1, 0, -1).normalize();
+  const L = O.clone().add(V(0.55, 0.32, -0.25));
+  const rows = [0, 1, 2, 3].map((i) => {
+    const a = L.clone().addScaledVector(V(0, -1, 0), 0.06 * i);
+    return add(root, lines([...a.toArray(), ...a.clone().addScaledVector(u, i === 3 ? 0.08 : 0.14).toArray()]), SIGN);
+  });
+  const t0 = L.clone().add(V(0, -0.3, 0));
+  const tick = add(root, lines([...t0.toArray(), ...t0.clone().addScaledVector(u, 0.035).add(V(0, -0.035, 0)).toArray(),
+    ...t0.clone().addScaledVector(u, 0.035).add(V(0, -0.035, 0)).toArray(), ...t0.clone().addScaledVector(u, 0.1).add(V(0, 0.05, 0)).toArray()]), SIGN);
+
+  const SPAWN = 0.4;
+  const TRAVEL = 0.8;
+  const update = (t: number) => {
+    const time = loopT(t);
+    pulses.forEach((p, i) => {
+      const tau = (time + i * SPAWN) % (pulses.length * SPAWN); // each pulse restarts every 1.6 s, staggered
+      p.visible = tau < TRAVEL;
+      const [a, b] = routes[i % 2];
+      if (p.visible) p.position.copy(a).lerp(b, tau / TRAVEL);
+    });
+    rows.forEach((r, i) => (r.visible = time > 1.4 * (i + 1)));
+    tick.visible = time > 6.4;
+  };
+  return { root, pieces, key: 7, update };
+}
+
+/** ONCE (neutral: its card has no detail yet): the depth camera on its tripod scans the taped work area. */
+function onceStory(): Story {
+  const { root, pieces, add } = storyKit();
+  const camera = scanner(add, root, ONCE.camera, ONCE.area, ONCE.top + 0.002);
+  const update = (t: number) => camera.sweep(0.5 - 0.5 * Math.cos((loopT(t) / 4) * 2 * Math.PI));
+  return { root, pieces, key: 1, update };
+}
+
+/** TurtleBot 2 CAD (or its code stand-in) as geometry, front +x. */
+async function loadTurtlebot(files: Record<string, string>): Promise<THREE.BufferGeometry[]> {
+  const url = modelUrl('turtlebot2.glb', files);
+  if (url) {
+    try {
+      return await loadModelGeometries(url, 'turtlebot2.glb', 1, false);
+    } catch (err) {
+      console.warn('Could not load turtlebot2.glb; drawing the stand-in.', err);
+    }
+  } else console.warn('scans/cad/turtlebot2.glb not found; drawing the stand-in.');
+  return turtlebot2Standin().solids;
+}
+
+/**
+ * D2D (edge robotics): the two TurtleBots carry the parcel side by side from the storehouse to the drop
+ * point and drive back for the next, exchanging radio data and commands with the edge node (pulses).
+ */
+function d2dStory(tb: THREE.BufferGeometry[]): Story {
+  const { root, pieces, add } = storyKit();
+  const fleet = node(root);
+  for (const x of D2D.xs) {
+    const g = [...tb, ...d2dKit()].map((s) => s.clone().rotateY(-Math.PI / 2).translate(x, 0, 0)); // front +z, towards the drop point
+    add(fleet, { solids: g, wires: [] }, { crease: 45 });
+  }
+  const parcel = add(root, d2dParcel());
+  const pulses = [0, 1].map(() => add(root, ball(PULSE), DATA));
+  const [z0, z1] = [D2D.A + 0.65, D2D.B - 0.35];
+  const zAt = (time: number) => (time < 5 ? z0 + (z1 - z0) * smooth(time / 5) : time < 5.6 ? z1 : z1 - (z1 - z0) * smooth((time - 5.6) / 2.4));
+
+  const update = (t: number) => {
+    const time = loopT(t);
+    const z = zAt(time);
+    fleet.position.z = z;
+    if (time < 5) parcel.position.set(0, TB2_TOP, z);
+    else parcel.position.set(0, 0, D2D.B);
+    // One pulse each way per 0.5 s: radio data up to the edge, commands back down.
+    const robotTop = V(0, TB2_TOP + 0.13, z);
+    pulses.forEach((p, i) => {
+      const f = ((time + i * 0.25) % 0.5) / 0.5;
+      const [a, b] = i ? [D2D.edge, robotTop] : [robotTop, D2D.edge];
+      p.position.copy(a).lerp(b, f);
+      p.visible = f < 0.9;
+    });
+  };
+  return { root, pieces, key: 2.5, update };
+}
+
+/**
+ * waveSLAM: the robot drives along the glass wall; one radio's signal bounces off the glass into the
+ * other (a pulse along the dashed rays), and the stretch of glass it has measured is mapped (solid marks).
+ */
+function waveStory(tb: THREE.BufferGeometry[]): Story {
+  const { root, pieces, add } = storyKit();
+  const { tx, rx, glassX, hitY, hitZ, travel } = WAVE;
+  const bot = node(root);
+  const kit = waveKit();
+  add(bot, { solids: [...tb.map((g) => g.clone().rotateY(-Math.PI / 2)), ...kit.solids], wires: kit.wires }, { crease: 45 }); // drives along z, radios face the glass
+  const paths = [-hitZ, hitZ].map((z) => [tx, V(glassX, hitY, z), rx]);
+  add(bot, lines(paths.flatMap((p) => dashes(p, 0.07, 0.05))), SIGN);
+  const pulse = add(bot, ball(PULSE), DATA);
+  const cellZ = Array.from({ length: 13 }, (_, i) => -(travel + hitZ) + (i * 2 * (travel + hitZ)) / 12);
+  // Map marks just under the bounce points: higher up, the glass wall's top rail hides them from the default view.
+  const cells = cellZ.map((z) => add(root, { solids: [bx(0.015, 0.045, 0.11, glassX - 0.01, hitY - 0.06, z)], wires: [] }, TOKEN));
+  const zAt = (time: number) => travel * Math.sin((time / STORY_PERIOD) * 2 * Math.PI);
+  const [len0] = [lengthOf(paths[0])];
+
+  const update = (t: number) => {
+    const time = loopT(t);
+    const z = zAt(time);
+    bot.position.z = z;
+    const k = Math.floor(time / 0.8);
+    pulse.position.copy(along(paths[k % 2], ((time % 0.8) / 0.8) * len0));
+    // Glass measured so far this run: the robot's span of z, widened by the bounce points.
+    const [lo, hi] = time < 2 ? [0, z] : time < 6 ? [z, travel] : [-travel, travel];
+    cells.forEach((c, i) => (c.visible = cellZ[i] >= lo - hitZ - 0.06 && cellZ[i] <= hi + hitZ + 0.06));
+  };
+  return { root, pieces, key: 4.6, update };
+}
+
+/**
+ * Passive sensing: the access point's Wi-Fi waves spread across the corridor; a person walks through
+ * and back; while they're between the AP and the passive station they're detected (a dashed frame),
+ * and channel data (pulses) runs from the station's antennas to the laptop.
+ */
+function passiveStory(): Story {
+  const { root, pieces, add } = storyKit();
+  const c = PASSIVE.waves;
+  const arcs = [0.5, 1.0, 1.5, 2.0, 2.5, 3.0].map((r) => {
+    const half = Math.min(0.7, Math.asin(Math.min(1, 1.25 / r)));
+    return add(root, lines(dashedArc(c.x, c.y, c.z, r, Math.PI / 2 - half, Math.PI / 2 + half)), SIGN);
+  });
+  const walker = node(root);
+  const poses = [false, true].map((flip) => add(walker, { solids: person(flip), wires: [] }));
+  const frame = add(walker, lines([[-0.32, 0], [0.32, 0], [0.32, 1.85], [-0.32, 1.85], [-0.32, 0]].flatMap(([x, y], i, a) =>
+    (i ? dashed(V(a[i - 1][0], a[i - 1][1], 0), V(x, y, 0), 0.06, 0.05) : []))), SIGN);
+  const csi = add(root, ball(PULSE), DATA);
+  const cableLen = lengthOf(PASSIVE.cable);
+  const { z, x0, x1 } = PASSIVE.walk;
+
+  const update = (t: number) => {
+    const time = loopT(t);
+    const out = time < STORY_PERIOD / 2;
+    const x = out ? x0 + (x1 - x0) * smooth(time / 4) : x1 - (x1 - x0) * smooth(time / 4 - 1);
+    walker.position.set(x, 0, z);
+    walker.rotation.y = out ? 0 : Math.PI;
+    const step = Math.floor((x - x0) / 0.3) % 2;
+    poses.forEach((p, i) => (p.visible = i === step));
+    frame.visible = Math.abs(x) < 0.6;
+    arcs.forEach((a, i) => (a.visible = ((((time * 2.5 - i) % 6) + 6) % 6) < 1.5));
+    const f = (time % 1) / 0.6;
+    csi.visible = f < 1;
+    csi.position.copy(along(PASSIVE.cable, f * cableLen));
+  };
+  return { root, pieces, key: 2, update };
+}
+
+/** The story for this robot's setup, if it has one (loads the arm's link files or the TurtleBot). */
 export async function buildStory(robot: NonNullable<Project['robot']>, files: Record<string, string>): Promise<Story | null> {
-  if (robot.shape !== 'foreco-teleop' && robot.shape !== 'digital-twin') return null;
-  const links = await loadNiryo(files);
-  if (!links) return null;
-  return robot.shape === 'foreco-teleop' ? forecoStory(links) : twinStory(links);
+  switch (robot.shape) {
+    case 'foreco-teleop':
+    case 'digital-twin': {
+      const links = await loadNiryo(files);
+      if (!links) return null;
+      return robot.shape === 'foreco-teleop' ? forecoStory(links) : twinStory(links);
+    }
+    case 'rodeo-station':
+      return rodeoStory();
+    case 'alfred-desk':
+      return alfredStory();
+    case 'puppet-setup':
+      return puppetStory();
+    case 'once-setup':
+      return onceStory();
+    case 'd2d-delivery':
+      return d2dStory(await loadTurtlebot(files));
+    case 'wave-slam':
+      return waveStory(await loadTurtlebot(files));
+    case 'passive-sensing':
+      return passiveStory();
+    default:
+      return null;
+  }
 }
 
 /** Draws the story into the robot: the hardware highlights with it; packets, marks and the twin keep their colours. */

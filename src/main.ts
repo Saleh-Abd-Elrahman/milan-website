@@ -93,7 +93,7 @@ function init3D(renderer: THREE.WebGLRenderer) {
     renderer.domElement.style.cursor = hovered ? 'pointer' : '';
   };
 
-  // Animated stories (FoReCo, digital twin); they hold their key frame with reduced motion.
+  // Animated stories (one per setup); they hold their key frame with reduced motion.
   const stories: Story[] = [];
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const timer = new THREE.Timer();
@@ -140,6 +140,9 @@ function init3D(renderer: THREE.WebGLRenderer) {
       drawStory(story, style, r);
       story.update(storyTime(story));
       stories.push(story);
+      place(); // the story's moving hardware counts for the marker
+      if (selected?.id === p.id) focusOn(p); // a deep link focused before the story (rays, waves) was drawn
+
     });
   }
 

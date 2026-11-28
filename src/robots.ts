@@ -96,10 +96,21 @@ export type RobotState = 'idle' | 'hover' | 'selected';
 const HIT_PAD = 0.12; // metres added around a model's bounds for clicking and hovering
 const HIT_MIN = 0.5; // smallest hit box side, so small machines stay easy to hit at true scale
 
-/** Invisible box around the model: what the pointer actually hits. */
-function hitBox(faces: THREE.Mesh[]) {
+/** Bounds of these faces in `root`'s frame (or a small box on the floor when there are none yet). */
+function localBounds(root: THREE.Object3D, faces: THREE.Mesh[]) {
+  root.updateMatrixWorld(true);
+  const toRoot = root.matrixWorld.clone().invert();
   const b = new THREE.Box3();
-  for (const f of faces) b.expandByObject(f);
+  const m = new THREE.Matrix4();
+  for (const f of faces) {
+    if (!f.geometry.boundingBox) f.geometry.computeBoundingBox();
+    if (!f.geometry.boundingBox!.isEmpty()) b.union(f.geometry.boundingBox!.clone().applyMatrix4(m.multiplyMatrices(toRoot, f.matrixWorld)));
+  }
+  return b.isEmpty() ? b.setFromCenterAndSize(new THREE.Vector3(0, 0.25, 0), new THREE.Vector3(0.5, 0.5, 0.5)) : b;
+}
+
+/** Invisible box around the model (incl. its story's moving hardware): what the pointer actually hits. */
+function hitBox(b: THREE.Box3) {
   b.expandByScalar(HIT_PAD);
   const size = b.getSize(new THREE.Vector3()).max(new THREE.Vector3(HIT_MIN, HIT_MIN, HIT_MIN));
   const mesh = new THREE.Mesh(
@@ -146,8 +157,17 @@ export function createRobot(pieces: ModelParts[], style: Style, colors: { hover:
     }
     root.clear();
     drawn = next.map((p) => drawSolids(p.solids, style, true, p.wires, p.crease));
-    root.add(...drawn.map((d) => d.group), hitBox(drawn.map((d) => d.faces)), extras);
+    root.add(...drawn.map((d) => d.group), extras);
+    rehit();
     apply();
+  };
+  // The static line work counts too (routes, taped squares); moving story hardware by its faces.
+  const faces = (): THREE.Mesh[] => [...drawn.flatMap((d) => [d.faces, d.lines]), ...extraDrawn.map((d) => d.faces)];
+  let hit: THREE.Mesh | null = null;
+  const rehit = () => {
+    if (hit) root.remove(hit);
+    hit = hitBox(localBounds(root, faces()));
+    root.add(hit);
   };
   set(pieces);
 
@@ -158,6 +178,7 @@ export function createRobot(pieces: ModelParts[], style: Style, colors: { hover:
     /** Moving parts drawn in the robot's colours (hover, selected); add their groups to `extras`. */
     highlightWith(d: ReturnType<typeof drawSolids>[]) {
       extraDrawn.push(...d);
+      rehit();
       apply();
     },
     setState(s: RobotState) {
@@ -166,9 +187,8 @@ export function createRobot(pieces: ModelParts[], style: Style, colors: { hover:
     },
     /** Top centre in world space, where the keyboard/touch target sits. */
     top() {
-      const b = new THREE.Box3();
-      for (const d of drawn) b.expandByObject(d.faces);
-      return new THREE.Vector3((b.min.x + b.max.x) / 2, b.max.y, (b.min.z + b.max.z) / 2);
+      const b = localBounds(root, faces());
+      return new THREE.Vector3((b.min.x + b.max.x) / 2, b.max.y, (b.min.z + b.max.z) / 2).applyMatrix4(root.matrixWorld);
     },
   };
 }

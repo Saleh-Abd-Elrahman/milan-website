@@ -188,6 +188,21 @@ function rodeo(): ModelParts {
   return { solids: s, wires: w };
 }
 
+/** Where ALFRED's story draws (desk frame): the projector lens, the webcam and the projected page. */
+export const ALFRED = (() => {
+  const top = 0.74;
+  const armAt = v(-0.35, top + 0.012, -0.3);
+  const arm = new THREE.Matrix4().makeRotationY(THREE.MathUtils.degToRad(-135)).setPosition(armAt);
+  const lensDir = new THREE.Vector2(Math.cos(-1.25), Math.sin(-1.25));
+  const pageAt = 0.235 + lensDir.x * ((0.578 + 0.05) / -lensDir.y);
+  return {
+    top,
+    page: v(armAt.x - Math.SQRT1_2 * pageAt, top + 0.003, armAt.z + Math.SQRT1_2 * pageAt), // A4, 0.21 (x) × 0.297 (z)
+    lens: v(0.235 + lensDir.x * 0.052, 0.578 + lensDir.y * 0.052, 0.03).applyMatrix4(arm),
+    webcam: v(0.12, 0.6, 0.085).applyMatrix4(arm),
+  };
+})();
+
 /** ALFRED: desk with monitor and keyboard, the desktop arm holding a projector, the page it projects on. */
 function alfredDesk(): ModelParts {
   const s: THREE.BufferGeometry[] = [];
@@ -304,6 +319,9 @@ function officeChair(x: number, z: number): ModelParts {
   return { solids: s, wires: w };
 }
 
+/** RODEO's story anchors (station frame): the docked Panther, the charger's face, the desk. */
+export const RODEO = { top: 0.74, robot: v(-1.3, 0, 0.23), charger: v(-1.3, 0.35, -0.19) };
+
 /**
  * RODEO's station, from the lab photos: a white desk against the wall with two monitors, laptop,
  * tablet, keyboard and mouse, an office chair, and the WiBotic wireless charger (white enclosure with
@@ -362,6 +380,9 @@ function rodeoStation(): ModelParts {
   };
 }
 
+/** PUPPET's story anchors: the cylinder on the table, TIAGo's home, the shelf. */
+export const PUPPET = { top: 0.74, tableZ: -0.85, cylinder: v(-0.15, 0.74, -0.8), home: v(0, 0, 0.85), shelf: v(1.25, 0, 0.35) };
+
 /**
  * PUPPET's table-to-shelf task (arXiv 2611.26350): TIAGo picks a plastic cylinder off a table and
  * places it on a shelf, starting from a home pose 1.7 m from the table. The cylinder and the robot's
@@ -406,6 +427,9 @@ function puppetSetup(): ModelParts {
     cad: [{ file: 'tiago.glb', position: home, rotation: 90, withCad: base, fallback: place(tiago(), home, 180) }],
   };
 }
+
+/** ONCE's story anchors: the depth camera and the taped work area (x0, z0, x1, z1). */
+export const ONCE = { top: 0.74, camera: v(-0.7, 0.74 + 0.29, 0.25), area: [-0.15, -0.05, 0.35, 0.4] as const };
 
 /**
  * ONCE: accessible robot-assisted microwave cell, from lab photos. A sit-stand desk with a Kinova-style
@@ -486,7 +510,8 @@ function onceSetup(): ModelParts {
 // Milan's projects, drawn from the hardware in their papers and videos (sources in CREDITS.md):
 // TurtleBot 2 (Kobuki + hexagon plates) and Niryo One are official CAD; the smaller devices are
 // code-built from spec-sheet sizes, and furniture from the video frames (estimates).
-// Links, routes and signals are static dashed lines (nothing moves, so reduced motion needs nothing).
+// What moves (robots, the walker, packets, waves) is drawn by src/stories.ts, which holds a key frame
+// with reduced motion.
 
 /** Capsule (rounded rod) from a to b: smooth, so only its outline is drawn. */
 function capsule(a: V3, b: V3, r: number): THREE.BufferGeometry {
@@ -510,7 +535,7 @@ export function dashed(a: V3, b: V3, dash = 0.08, gap = 0.06): number[] {
 }
 
 /** Dashed horizontal arc round (cx, y, cz), radius r, from angle a0 to a1 (radians, 0 = +x, towards +z). */
-function dashedArc(cx: number, y: number, cz: number, r: number, a0: number, a1: number): number[] {
+export function dashedArc(cx: number, y: number, cz: number, r: number, a0: number, a1: number): number[] {
   const n = Math.max(4, Math.round((Math.abs(a1 - a0) * r) / 0.07));
   const out: number[] = [];
   for (let i = 0; i < n; i += 2) {
@@ -533,29 +558,16 @@ function roundedBox(w: number, h: number, d: number, r: number, x = 0, y0 = 0, z
   return new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: 4 }).rotateX(-Math.PI / 2).translate(x, y0, z);
 }
 
-const TB2_TOP = 0.41; // TurtleBot 2 top plate's upper face (turtlebot_description hexagons stack)
+export const TB2_TOP = 0.41; // TurtleBot 2 top plate's upper face (turtlebot_description hexagons stack)
 const TB2_MIDDLE = 0.204; // middle plate's upper face
 const TB2_BOTTOM = 0.147; // bottom plate's upper face
 
 /** Code stand-in for the TurtleBot 2 file: Kobuki base, three hexagon plates, poles. Front +x. */
-function turtlebot2Standin(): ModelParts {
+export function turtlebot2Standin(): ModelParts {
   const s = [cyl(0.176, 0.1, 0, 0.01, 0, 32)];
   for (const y of [TB2_BOTTOM, TB2_MIDDLE, TB2_TOP]) s.push(cyl(0.17, 0.006, 0, y - 0.006, 0, 6));
   for (const a of [0.5, 2.6, 3.7, 5.8]) s.push(cyl(0.006, TB2_TOP - 0.11, 0.13 * Math.cos(a), 0.11, 0.13 * Math.sin(a), 8));
   return { solids: s, wires: [] };
-}
-
-/** A TurtleBot 2 (official CAD) at `at`, turned `deg`, carrying `extra` (code-built, robot frame). */
-function turtlebot2(at: [number, number, number], deg: number, extra: THREE.BufferGeometry[]): CadSlot {
-  const standin = turtlebot2Standin();
-  return {
-    file: 'turtlebot2.glb',
-    position: at,
-    rotation: deg,
-    withCad: { solids: extra, wires: [] },
-    fallback: place({ solids: [...standin.solids, ...extra.map((g) => g.clone())], wires: [] }, at, deg),
-    crease: 45,
-  };
 }
 
 /** Slamtec RPLIDAR A2 (Ø76 × 41 mm): fixed base and spinning cap. Base on y0. */
@@ -597,28 +609,36 @@ function laptop(x: number, y0: number, z: number, w = 0.36, d = 0.25): THREE.Buf
 /**
  * D2D (Edge robotics, 5G-CORAL demo): two Kobuki TurtleBot 2s, each with an RPLIDAR A2, a laptop on
  * the lower deck and two Wi-Fi antennas, driving side by side with one parcel laid across both top
- * plates, on a straight dashed route from the storehouse (parcels waiting) to the recipient's drop point.
+ * plates, on a straight dashed route from the storehouse (parcels waiting) to the recipient's drop point. The
+ * robots and their parcel move (src/stories.ts); the edge node is a small mast mark beside the route.
  */
+export const D2D = { xs: [-0.19, 0.19], zRobots: -0.45, A: -1.75, B: 1.75, edge: v(0.85, 1.2, 0) };
+
+/** What each D2D TurtleBot carries (robot frame, front +x): lidar, laptop on the lower deck, antennas. */
+export const d2dKit = () => [
+  ...rplidarA2(0.02, TB2_MIDDLE, 0),
+  box(0.26, 0.022, 0.2, -0.03, TB2_BOTTOM, 0), // laptop, closed, on the lower deck
+  cyl(0.005, 0.11, -0.1, TB2_TOP, 0.12, 8), cyl(0.005, 0.11, -0.1, TB2_TOP, -0.12, 8), // Wi-Fi antennas
+];
+
+/** The parcel laid across both top plates, centred on x = z = 0, base at y = 0. */
+export const d2dParcel = (): ModelParts => ({ solids: [box(0.65, 0.33, 0.35)], wires: [-0.325, 0.33, 0, 0.325, 0.33, 0] });
+
 function d2dDelivery(): ModelParts {
   const s: THREE.BufferGeometry[] = [];
   const w: number[] = [];
   const y = 0.003;
-  const kit = () => [
-    ...rplidarA2(0.02, TB2_MIDDLE, 0),
-    box(0.26, 0.022, 0.2, -0.03, TB2_BOTTOM, 0), // laptop, closed, on the lower deck
-    cyl(0.005, 0.11, -0.1, TB2_TOP, 0.12, 8), cyl(0.005, 0.11, -0.1, TB2_TOP, -0.12, 8), // Wi-Fi antennas
-  ];
-  const zRobots = -0.45;
-  const cad = [turtlebot2([-0.19, 0, zRobots], -90, kit()), turtlebot2([0.19, 0, zRobots], -90, kit())];
-  s.push(box(0.65, 0.33, 0.35, 0, TB2_TOP, zRobots)); // the parcel across both robots
-  w.push(-0.325, TB2_TOP + 0.33, zRobots, 0.325, TB2_TOP + 0.33, zRobots); // tape seam
-  // Storehouse (start) and recipient (end): taped squares; parcels waiting at the storehouse.
-  const [A, B] = [v(0, y, -1.75), v(0, y, 1.75)];
+  // Storehouse (start) and recipient (end): taped squares; parcels waiting at the storehouse. The
+  // robots and the parcel they carry move (src/stories.ts).
+  const [A, B] = [v(0, y, D2D.A), v(0, y, D2D.B)];
   for (const p of [A, B]) w.push(...rect(p.x - 0.45, p.z - 0.45, p.x + 0.45, p.z + 0.45, y));
   w.push(...wire([[B.x - 0.25, y, B.z - 0.25], [B.x + 0.25, y, B.z + 0.25]]), ...wire([[B.x - 0.25, y, B.z + 0.25], [B.x + 0.25, y, B.z - 0.25]]));
   s.push(box(0.5, 0.3, 0.32, A.x - 0.05, 0, A.z), box(0.4, 0.25, 0.3, A.x + 0.02, 0.3, A.z + 0.01));
   w.push(...dashed(v(0, y, A.z + 0.45), v(0, y, B.z - 0.45), 0.14, 0.09));
-  return { solids: s, wires: w, cad };
+  // The edge (5G-CORAL fog node) as a small mast mark beside the route: pole, antenna panel.
+  const e = D2D.edge;
+  s.push(cyl(0.012, e.y - 0.1, e.x, 0, e.z, 10), box(0.04, 0.16, 0.07, e.x, e.y - 0.12, e.z), box(0.2, 0.02, 0.2, e.x, 0, e.z));
+  return { solids: s, wires: w };
 }
 
 /**
@@ -705,7 +725,7 @@ function forecoTeleop(): ModelParts {
  * either end, facing the same way (+x), with black pyramid RF absorber between them. Dashed rays leave
  * one radio, bounce off the glass wall and return to the other.
  */
-function waveSlam(): ModelParts {
+export function waveKit(): ModelParts {
   const radios = [-0.14, 0.14].map((z) => place(wap60g(), [0.02, TB2_TOP, z], 0));
   // RF absorber (Fig. 3): two pyramid-foam blocks back to back between the radios, each a 20 mm base
   // with 3 × 4 square pyramids (40 mm base, 50 mm tall) pointing out at a radio. Sizes from the photo.
@@ -722,25 +742,63 @@ function waveSlam(): ModelParts {
       }
     }
   }
-  const kit = [...radios.flatMap((r) => r.solids), ...absorber, ...rplidarA2(0.03, TB2_MIDDLE, 0), box(0.09, 0.02, 0.06, -0.04, TB2_BOTTOM, 0.05)];
-  const cad = [turtlebot2([0, 0, 0], 0, kit)];
-  const w = radios.flatMap((r) => r.wires);
-  // Rays: the glass wall's inner face is 2.35 m along +x from this position (ROOM.x1).
-  const tx = v(0.05, TB2_TOP + 0.13, -0.14);
-  const rx = v(0.05, TB2_TOP + 0.13, 0.14);
-  for (const z of [-0.32, 0.32]) {
-    const hit = v(2.34, 0.96, z);
-    w.push(...dashed(tx, hit, 0.07, 0.05), ...dashed(hit, rx, 0.07, 0.05));
+  const solids = [...radios.flatMap((r) => r.solids), ...absorber, ...rplidarA2(0.03, TB2_MIDDLE, 0), box(0.09, 0.02, 0.06, -0.04, TB2_BOTTOM, 0.05)];
+  return { solids, wires: radios.flatMap((r) => r.wires) };
+}
+
+/** waveSLAM rays (robot frame): out of one radio, off the glass (2.35 m along +x, ROOM.x1), into the other. */
+export const WAVE = { tx: v(0.05, TB2_TOP + 0.13, -0.14), rx: v(0.05, TB2_TOP + 0.13, 0.14), glassX: 2.34, hitY: 0.9, hitZ: 0.32, travel: 0.4 };
+
+/** waveSLAM's static part: the strip of floor it drives along the glass; the robot is in src/stories.ts. */
+function waveSlam(): ModelParts {
+  return { solids: [], wires: dashed(v(0, 0.003, -WAVE.travel - 0.2), v(0, 0.003, WAVE.travel + 0.2), 0.06, 0.06) };
+}
+
+/** Passive sensing's story anchors: the 60 GHz array's centre (waves start here), the station's antenna cable. */
+export const PASSIVE = {
+  waves: v(0, 0.9 + 0.16, -1.7 + 0.14),
+  cable: [v(0.13, 2.5, 1.3), v(0.2, 1.6, 1.35), v(0.4, 0.89, 1.35)],
+  walk: { z: -0.1, x0: -0.85, x1: 0.85 },
+};
+
+/**
+ * A person about 1.7 m tall mid-stride, walking +x, feet on y = 0 at x = z = 0: rounded limbs so the
+ * outline reads at scale. `flip` swaps the forward foot (and the arms), for the next step.
+ */
+export function person(flip = false): THREE.BufferGeometry[] {
+  const s: THREE.BufferGeometry[] = [];
+  const f = flip ? -1 : 1;
+  const at = (x: number, y: number, z: number) => v(x, y, z);
+  const stride = [
+    [0.17 * f, -0.08],
+    [-0.15 * f, 0.08],
+  ]; // [foot x, side z]: one foot forward, the other back
+  for (const [fx, z] of stride) {
+    const hip = at(0, 0.88, z * 1.1);
+    const knee = at(fx * 0.55, 0.47, z);
+    const ankle = at(fx, 0.08, z);
+    s.push(capsule(hip, knee, 0.06), capsule(knee, ankle, 0.05), capsule(ankle, at(fx + 0.12, 0.04, z), 0.04)); // thigh, shin, foot
   }
-  return { solids: [], wires: w, cad };
+  s.push(new THREE.CapsuleGeometry(0.1, 0.36, 4, 16).scale(0.95, 1, 1.55).translate(0, 1.12, 0)); // torso and hips
+  for (const [hx, z] of [
+    [-0.14 * f, -0.21],
+    [0.13 * f, 0.21],
+  ]) {
+    const shoulder = at(0, 1.27, z * 0.85);
+    const elbow = at(hx * 0.5, 1.1, z * 1.05);
+    s.push(capsule(shoulder, elbow, 0.042), capsule(elbow, at(hx, 0.86, z * 1.05), 0.036)); // arms swing against the legs
+  }
+  s.push(capsule(at(0, 1.42, 0), at(0.01, 1.5, 0), 0.045)); // neck
+  s.push(new THREE.SphereGeometry(0.1, 20, 14).scale(1, 1.15, 0.92).translate(0.01, 1.6, 0)); // head
+  return s;
 }
 
 /**
  * 802.11bf passive sensing (corridor scenario): on the back wall (-z), the access-point site, a
  * Turris Omnia (5 GHz) with a MikroTik wAP 60G (60 GHz, cover off) on top; across the corridor the
  * passive station, a tall light stand with the USRP B210's two 5 GHz antennas and a second wAP 60G,
- * beside a grey cabinet holding the B210 and the laptop. Dashed waves sweep ±40° from the APs over
- * the person walking between them.
+ * beside a grey cabinet holding the B210 and the laptop. The waves from the APs and the person walking
+ * between them move (src/stories.ts).
  */
 function passiveSensing(): ModelParts {
   const s: THREE.BufferGeometry[] = [];
@@ -754,36 +812,6 @@ function passiveSensing(): ModelParts {
   const apWap = place(wap60g(), [0, apY + 0.06, wallZ + 0.12], -90); // array facing +z
   s.push(...apWap.solids);
   w.push(...apWap.wires);
-  // Waves: 60 GHz sweep, ±40° (clipped to stay inside the room).
-  const c = v(0, apY + 0.16, wallZ + 0.14);
-  for (const r of [0.5, 1.0, 1.5, 2.0, 2.5, 3.0]) {
-    const half = Math.min(0.7, Math.asin(Math.min(1, 1.25 / r)));
-    w.push(...dashedArc(c.x, c.y, c.z, r, Math.PI / 2 - half, Math.PI / 2 + half));
-  }
-  // Person walking along the corridor (+x), about 1.7 m: rounded limbs so the outline reads at scale.
-  const P = v(0.05, 0, -0.1);
-  const at = (x: number, y: number, z: number) => v(P.x + x, y, P.z + z);
-  const stride = [
-    [0.17, -0.08],
-    [-0.15, 0.08],
-  ]; // [foot x, side z]: left foot forward, right foot back
-  for (const [fx, z] of stride) {
-    const hip = at(0, 0.88, z * 1.1);
-    const knee = at(fx * 0.55, 0.47, z);
-    const ankle = at(fx, 0.08, z);
-    s.push(capsule(hip, knee, 0.06), capsule(knee, ankle, 0.05), capsule(ankle, at(fx + 0.12, 0.04, z), 0.04)); // thigh, shin, foot
-  }
-  s.push(new THREE.CapsuleGeometry(0.1, 0.36, 4, 16).scale(0.95, 1, 1.55).translate(P.x, 1.12, P.z)); // torso and hips
-  for (const [hx, z] of [
-    [-0.14, -0.21],
-    [0.13, 0.21],
-  ]) {
-    const shoulder = at(0, 1.27, z * 0.85);
-    const elbow = at(hx * 0.5, 1.1, z * 1.05);
-    s.push(capsule(shoulder, elbow, 0.042), capsule(elbow, at(hx, 0.86, z * 1.05), 0.036)); // arms swing against the legs
-  }
-  s.push(capsule(at(0, 1.42, 0), at(0.01, 1.5, 0), 0.045)); // neck
-  s.push(new THREE.SphereGeometry(0.1, 20, 14).scale(1, 1.15, 0.92).translate(P.x + 0.01, 1.6, P.z)); // head
   // Passive station: light stand with the antennas and the wAP 60G, cabinet with B210 and laptop.
   const T = v(0, 0, 1.3);
   s.push(cyl(0.014, 2.35, T.x, 0.35, T.z, 12));

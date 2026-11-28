@@ -46,6 +46,15 @@ visitors, collaborators and reviewers looking at Milan's work. Solo repo.
   symbols (a few cm), the lost mark a small x; highlight blue only for FoReCo's forecast packet and
   the twin (blue outline drawing on the screen). The selected story setup stays in ink so the blue
   stays distinct.
+- Every setup has an 8 s story (2026-11-28, `src/stories.ts`), from its paper/video: RODEO proof →
+  new block → token → charger → battery fills; ALFRED webcam scans the page, projector adds guidance
+  rows; PUPPET syncs to a blue VR replica floating above (trial logged, tick); ONCE neutral (its camera
+  scans the taped area: no content yet); D2D robots carry the parcel to the drop point and back, pulses
+  to an edge mast mark; waveSLAM drives along the glass (TurtleBot turned to drive along z, radios
+  facing the glass), bounces map the glass; passive sensing: waves ripple, the person walks across and
+  back, framed while detected, CSI pulses to the laptop. Moving hardware (TurtleBots, parcel, walker)
+  lives in the story, not the static model; the hit box and marker count story hardware and static
+  line work. waveSLAM's bounce point is at 0.9 m: above that the glass wall's top rail hides marks.
 - Select-to-zoom (2026-11-28): selecting any project eases the camera in until everything its setup
   draws (incl. links, routes, rays, waves) fits the stage with ~15% margin; switching projects glides
   between them; closing eases out; reduced motion jumps. Idle mode stays zoomed out on purpose. With
@@ -68,7 +77,7 @@ visitors, collaborators and reviewers looking at Milan's work. Solo repo.
   the front and glass walls visually.
 - Small CAD parts merge into knots at scene scale (check at 1× DPR): turn the model to show its profile
   and/or raise that CAD slot's `crease`.
-- After changing a model, run `npm run icons`.
+- After changing a model, run `npm run icons` (icons draw each story's key frame).
 - The paprika3d test browser is shared with subagents and runs on a paused clock (timers and rAF never
   fire in `game_eval`).
 - Build warns over 500 kB (three.js); expected.
@@ -94,4 +103,5 @@ visitors, collaborators and reviewers looking at Milan's work. Solo repo.
   alfred, puppet (dropped djesthesia, itrash, game, botzo models, icons, credits). Added the 5 new
   projects as cards with YouTube embeds, plus a project index under the intro; then drew all 5 in
   the scene and switched embeds to click-to-load thumbnails. 2026-11-27: removed the truss; redrew
-  the 5 with real hardware.
+  the 5 with real hardware. 2026-11-28: stories for FoReCo and the twin, select-to-zoom, then
+  stories for the other 7.
