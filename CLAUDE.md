@@ -46,12 +46,18 @@ visitors, collaborators and reviewers looking at Milan's work. Solo repo.
   symbols (a few cm), the lost mark a small x; highlight blue only for FoReCo's forecast packet and
   the twin (blue outline drawing on the screen). The selected story setup stays in ink so the blue
   stays distinct.
-- Scan marks (2026-11-30, ALFRED and ONCE): the sweep line and view cone carry a `weight` (line width
+- ONCE microwave loop (2026-11-30, ~19 s, the only story longer than 8 s; `src/once.ts`, checked by
+  `once.test.ts`): the Kinova-style arm (code-built, analytic IK, elbow up, spherical wrist) opens the
+  door, puts the tray in, closes it, winds the dial; 5 s cooking (warm light, turntable, dial winds
+  back) with the arm parked over the tray spot so the dial shows; then opens, tray back to the table,
+  closes. Key frame: tray going in. The microwave is drawn hinged on the RIGHT (panel and dial on the
+  left) so its door swings clear of the arm; arm base at local (-0.1, 0.2). If you move anything, run
+  the test: it samples the loop for arm/microwave/door/table/tray collisions and reach.
+- Scan marks (2026-11-30, ALFRED; was also ONCE before its microwave loop): the sweep line and view cone carry a `weight` (line width
   that doesn't thin at room view, `weighLines` in main.ts), plus soft ink tints in one mesh: a band
   trailing the line, the area scanned so far, and a sheet from the camera to the line.
 - Every setup has an 8 s story (2026-11-28, `src/stories.ts`), from its paper/video: ALFRED webcam
-  scans the page, projector adds guidance rows; ONCE neutral (its camera
-  scans the taped area: no content yet); D2D robots carry the parcel to the drop point and back, pulses
+  scans the page, projector adds guidance rows; ONCE: see its own bullet; D2D robots carry the parcel to the drop point and back, pulses
   to an edge mast mark; waveSLAM drives along the glass (TurtleBot turned to drive along z, radios
   facing the glass), bounces map the glass; passive sensing: waves ripple, the person walks across and
   back, framed while detected, CSI pulses to the laptop. Moving hardware (TurtleBots, parcel, walker)

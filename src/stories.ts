@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { drawSolids, type Style } from './room';
 import {
-  ALFRED, D2D, FORECO, ONCE, PASSIVE, PUPPET, RODEO, TB2_TOP, TWIN, WAVE,
-  d2dKit, d2dParcel, dashed, dashedArc, person, rodeo, tiago, turtlebot2Standin, waveKit, type ModelParts,
+  ALFRED, D2D, FORECO, PASSIVE, PUPPET, RODEO, TB2_TOP, TWIN, WAVE,
+  armBase, armHand, armLink, d2dKit, d2dParcel, onceDial, onceDoor, onceTray, dashed, dashedArc, person, rodeo, tiago, turtlebot2Standin, waveKit, type ModelParts,
 } from './models';
 import { NIRYO_LINKS, niryoGripper, niryoPose, niryoTip, pickAndPlace } from './niryo';
 import { chainPose, mixQ, Z_UP_TO_Y_UP, type Chain } from './chain';
@@ -10,6 +10,7 @@ import { loadModelGeometries, type Robot } from './robots';
 import VX300S from '../scans/cad/rodeo/vx300s.json';
 import TIAGO_CHAIN from '../scans/cad/tiago/tiago.json';
 import { modelUrl, type Project } from './ui';
+import { B, CAVITY, DIAL, H0, HINGE, L1, L2, L3, ONCE_KEY, T, fk, onceState } from './once';
 
 // Short looping stories, one per setup, showing what each project does (from its paper or video):
 // FoReCo (lost remote-control commands, forecast and filled in), the digital twin (the arm mirrored
@@ -692,15 +693,54 @@ function puppetStory(bodies: THREE.BufferGeometry[][] | null): Story {
   return { root, pieces, key: 5.3, update };
 }
 
-/** ONCE (neutral: its card has no detail yet): the depth camera on its tripod scans the taped work area. */
+/**
+ * ONCE: the arm opens the microwave, puts the tray in, closes the door and winds the timer; 5 s of
+ * cooking (light on, turntable turning, dial winding back); then it opens the door, takes the tray back
+ * to the table and closes the door. Geometry, IK and timing live in src/once.ts (checked by its test).
+ */
 function onceStory(): Story {
   const { root, pieces, add } = storyKit();
-  const camera = scanner(add, root, ONCE.camera, ONCE.area, ONCE.top + 0.002);
+  const base = add(root, { solids: armBase(H0 - T - 0.02), wires: [] });
+  base.position.set(B.x, T + 0.02, B.z);
+  const upper = add(root, { solids: armLink(L1, 0.042), wires: [] });
+  const fore = add(root, { solids: armLink(L2, 0.036), wires: [] });
+  const hand = add(root, { solids: armHand(L3), wires: [] });
+  const door = add(root, onceDoor());
+  door.position.copy(HINGE);
+  const dial = add(root, { solids: onceDial(), wires: [] });
+  dial.position.copy(DIAL);
+  const tray = add(root, { solids: onceTray(), wires: [] });
+  // The light inside: a warm glow on the cavity's back wall and floor, seen through the door's window.
+  const c = CAVITY;
+  const glow = new THREE.Mesh(
+    new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([
+      [c.x0, c.y0 + 0.001, c.z0 + 0.001], [c.x1, c.y0 + 0.001, c.z0 + 0.001], [c.x1, c.y1, c.z0 + 0.001], [c.x0, c.y1, c.z0 + 0.001], // back wall
+      [c.x0, c.y0 + 0.001, c.z1], [c.x1, c.y0 + 0.001, c.z1], // floor's front edge (shares the back wall's bottom)
+    ].flat(), 3)).setIndex([0, 1, 2, 0, 2, 3, 0, 4, 5, 0, 5, 1]),
+    new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }),
+  );
+  root.add(glow);
+
+  const X = new THREE.Vector3(1, 0, 0);
+  const roll = new THREE.Quaternion();
   const update = (t: number) => {
-    const a = (loopT(t) / 4) * 2 * Math.PI;
-    camera.sweep(0.5 - 0.5 * Math.cos(a), Math.sin(a) >= 0 ? 1 : -1);
+    const s = onceState(t);
+    const p = fk(s.q);
+    base.rotation.y = -p.yaw;
+    upper.position.copy(p.shoulder);
+    upper.rotation.set(0, -p.yaw, p.a1, 'YZX');
+    fore.position.copy(p.elbow);
+    fore.rotation.set(0, -p.yaw, p.a2, 'YZX');
+    hand.position.copy(p.wrist);
+    hand.quaternion.setFromUnitVectors(X, p.d).multiply(roll.setFromAxisAngle(X, p.roll));
+    door.rotation.y = s.door;
+    dial.rotation.z = -s.dial;
+    tray.position.copy(s.tray);
+    tray.rotation.y = s.spin;
+    glow.visible = s.cooking;
   };
-  return { root, pieces, key: 1, update };
+  update(ONCE_KEY);
+  return { root, pieces, key: ONCE_KEY, update };
 }
 
 /** TurtleBot 2 CAD (or its code stand-in) as geometry, front +x. */
