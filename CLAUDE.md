@@ -46,21 +46,27 @@ visitors, collaborators and reviewers looking at Milan's work. Solo repo.
   symbols (a few cm), the lost mark a small x; highlight blue only for FoReCo's forecast packet and
   the twin (blue outline drawing on the screen). The selected story setup stays in ink so the blue
   stays distinct.
-- ONCE microwave loop (2026-11-30, ~19 s, the only story longer than 8 s; `src/once.ts`, checked by
-  `once.test.ts`): the Kinova-style arm (code-built, analytic IK, elbow up, spherical wrist) opens the
-  door, puts the tray in, closes it, winds the dial; 5 s cooking (warm light, turntable, dial winds
-  back) with the arm parked over the tray spot so the dial shows; then opens, tray back to the table,
-  closes. Key frame: tray going in. The microwave is drawn hinged on the RIGHT (panel and dial on the
-  left) so its door swings clear of the arm; arm base at local (-0.1, 0.2). If you move anything, run
-  the test: it samples the loop for arm/microwave/door/table/tray collisions and reach.
-- Scan marks (2026-11-30, ALFRED; was also ONCE before its microwave loop): the sweep line and view cone carry a `weight` (line width
-  that doesn't thin at room view, `weighLines` in main.ts), plus soft ink tints in one mesh: a band
-  trailing the line, the area scanned so far, and a sheet from the camera to the line.
-- ALFRED page (2026-11-30): A3 landscape (0.42 × 0.297 m) in front of the arm, which is turned -100°
-  (was -135° with an A4 page beside it, hidden under the arm at room view). Arm pose, page and lens
-  all come from `ALFRED` in `models.ts`; the handwriting and guidance rows are weighted lines.
-- Every setup has an 8 s story (2026-11-28, `src/stories.ts`), from its paper/video: ALFRED webcam
-  scans the page, projector adds guidance rows; ONCE: see its own bullet; D2D robots carry the parcel to the drop point and back, pulses
+- ONCE (2026-11-30, job 18): cyphy-life-3d's version (its 6c33704), ported as is: hollow microwave
+  facing the arm, door hinged towards the desk front, timer dial, tray; the arm (code-built
+  Kinova-style) is solved by IK each frame so it follows the handle round the door's arc. ~22 s loop
+  (`Story.period`); key frame: tray going in. Setup at rotation 0, x = -0.3 (as cyphy's frame). Layout
+  in `ONCE` (models.ts); `stories.test.ts` checks the arm and tray never pass through the microwave,
+  door or desk: run it after moving anything.
+- ALFRED / AIfred (2026-11-30, job 18; `src/alfred.ts`, checked by `alfred.test.ts`), from the paper,
+  repo code and tutorial video. 16 s loop: the student lifts the tracked dome (mode), slides it and the
+  WidowX 250s follows (the code's pose: ee 0.30 m up, pitch 1.5, projection offset (0.22, 0.08) from
+  the dome, reach <= 0.30 m), writes on the A3 sheet, points; the webcam clipped to the monitor
+  captures the page (scan marks); "Thinking" card while data goes webcam -> Chromecast; hint page 1
+  projected beside the paper; rotating the dome turns to page 2; the student writes the answer, then
+  slides the dome back. The arm is the official URDF split per link (`scans/cad/alfred/`), posed by
+  analytic IK each frame; the Kodak projector + Chromecast ride on the gripper. The camera is NOT on
+  the arm (it never was in the real setup). Key frame 13.2 s: page 2 up, the answer being written.
+- Scan marks (2026-11-30): the sweep line and view cone carry a `weight` (line width that doesn't thin
+  at room view, `weighLines` in main.ts), plus soft ink tints in one mesh. Don't weight dense marks
+  (handwriting): they merge into a black block at room view; and no thin (2 mm) solids for paper:
+  their silhouette hull shows through as a black fill.
+- Every setup has an 8 s story (2026-11-28, `src/stories.ts`), from its paper/video: ALFRED and
+  ONCE: see their own bullets; D2D robots carry the parcel to the drop point and back, pulses
   to an edge mast mark; waveSLAM drives along the glass (TurtleBot turned to drive along z, radios
   facing the glass), bounces map the glass; passive sensing: waves ripple, the person walks across and
   back, framed while detected, CSI pulses to the laptop. Moving hardware (TurtleBots, parcel, walker)

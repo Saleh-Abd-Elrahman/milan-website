@@ -6,12 +6,13 @@ import * as THREE from 'three';
 // cyphy.life and manufacturer datasheets where known; see CREDITS.md.
 
 import type { RobotShape } from './ui';
+import * as AL from './alfred';
 
 /** `crease`: edge angle in degrees; CAD uses a higher one so tessellation facets don't show as dashes. */
 export type ModelParts = { solids: THREE.BufferGeometry[]; wires: number[]; crease?: number; cad?: CadSlot[] };
 
 /**
- * An official CAD model mounted in a code-built setup (e.g. ALFRED's arm on its desk). The file is
+ * An official CAD model mounted in a code-built setup. The file is
  * placed as exported (its own origin, not recentred) at `position`, turned `rotation` degrees.
  * `withCad` is drawn alongside it in the same frame (parts the CAD file lacks); `fallback` is drawn
  * instead of both, in the setup's frame, when the file is missing.
@@ -26,7 +27,6 @@ export type CadSlot = {
 };
 
 type V3 = THREE.Vector3;
-import { B as ONCE_B, CAVITY, DIAL, DOOR, HANDLE_GRIP, MW, T as ONCE_T, TRAY_HOME, TRAY_R } from './once';
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const UP = v(0, 1, 0);
@@ -190,113 +190,58 @@ export function rodeo(): ModelParts {
   return { solids: s, wires: w };
 }
 
-/** Where ALFRED's story draws (desk frame): the projector lens, the webcam and the projected page. */
-export const ALFRED = (() => {
-  const top = 0.74;
-  // The arm reaches from the back edge towards the user's side of the desk (turned -100°, mostly +z), so
-  // the page lies in front of it and the room view sees the page below the arm, not behind it.
-  const turn = -100;
-  const armAt = v(-0.35, top + 0.012, -0.3);
-  const arm = new THREE.Matrix4().makeRotationY(THREE.MathUtils.degToRad(turn)).setPosition(armAt);
-  const fwd = v(1, 0, 0).transformDirection(arm); // where the arm's +x points on the desk
-  const lensDir = new THREE.Vector2(Math.cos(-1.25), Math.sin(-1.25));
-  const pageAt = 0.235 + lensDir.x * ((0.578 + 0.05) / -lensDir.y);
-  return {
-    top,
-    armAt,
-    turn,
-    fwd,
-    // A3 sheet in landscape, desk-aligned (0.42 along x × 0.297 along z), centred where the lens aims.
-    page: v(armAt.x + fwd.x * pageAt, top + 0.003, armAt.z + fwd.z * pageAt),
-    half: [0.21, 0.1485] as const,
-    lens: v(0.235 + lensDir.x * 0.052, 0.578 + lensDir.y * 0.052, 0.03).applyMatrix4(arm),
-    webcam: v(0.12, 0.6, 0.085).applyMatrix4(arm),
-  };
-})();
-
-/** ALFRED: desk with monitor and keyboard, the desktop arm holding a projector, the page it projects on. */
+/**
+ * ALFRED / AIfred: sit-stand desk with the monitor (webcam clipped to its top, looking down at the paper)
+ * and keyboard, the student's A3 sheet, and the printed octagonal plate the WidowX 250s stands on, clamped
+ * to the back edge. The arm (jointed, official CAD), its projector, the tracked dome, the student's hand
+ * and what is projected move, so src/stories.ts draws them (layout and IK in src/alfred.ts).
+ */
 function alfredDesk(): ModelParts {
   const s: THREE.BufferGeometry[] = [];
   const w: number[] = [];
-  const top = 0.74;
+  const top = AL.TOP;
   s.push(...desk(1.6, 0.8, top));
-  // Monitor on a stand, keyboard and mouse.
-  s.push(box(0.22, 0.015, 0.18, 0.35, top, -0.22));
-  s.push(box(0.05, 0.3, 0.03, 0.35, top + 0.015, -0.27));
-  s.push(box(0.6, 0.36, 0.03, 0.35, top + 0.14, -0.24));
-  s.push(box(0.44, 0.02, 0.14, 0.32, top, 0.08));
-  s.push(box(0.06, 0.02, 0.1, 0.62, top, 0.1));
-  // Trossen WidowX 250 6DOF (official model, scans/cad/alfred-arm.glb), posed as in the lab photos:
-  // upper arm rising at 56°, forearm near vertical, gripper forward and down at ~0.5 m, carrying the
-  // Kodak mini projector (98 × 98 × 21 mm, lens on an edge) tilted down at the page, and a webcam puck.
-  // It stands on a black octagonal plate clamped to the desk's back edge by two quick-clamps, inside a
-  // black cylindrical housing. Arm-frame numbers (x forward, y up, metres) come from the URDF pose
-  // shoulder 0.4, elbow -2.1, wrist_angle 2.14 (see CREDITS.md).
-  const plateT = 0.012;
-  // The arm reaches from the back edge towards the front of the desk at an angle (see ALFRED), so the
-  // isometric view sees its side profile and the page lies in front of it.
-  const armAt: [number, number, number] = ALFRED.armAt.toArray();
-  const armTurn = ALFRED.turn;
-  const fwd = ALFRED.fwd;
-  const at = (forward: number, up: number) => v(armAt[0] + fwd.x * forward, armAt[1] + up, armAt[2] + fwd.z * forward); // arm frame -> desk
-  const lensDir = new THREE.Vector2(Math.cos(-1.25), Math.sin(-1.25)); // projector aimed ~72° down
-  const projCentre = new THREE.Vector2(0.235, 0.578);
-  const { page, half: [hw, hd] } = ALFRED;
-  w.push(...rect(page.x - hw, page.z - hd, page.x + hw, page.z + hd, page.y)); // the A3 page
-
-  // Octagonal base plate (overhanging the back edge), its WX-250 label, the housing, two clamps.
-  s.push(new THREE.CylinderGeometry(0.15, 0.15, plateT, 8).rotateY(Math.PI / 8).scale(1.1, 1, 0.9).translate(armAt[0], top + plateT / 2, armAt[2] - 0.03));
-  s.push(box(0.11, 0.002, 0.03, armAt[0] + 0.0, top + plateT, armAt[2] - 0.13));
-  s.push(cyl(0.088, 0.085, armAt[0], armAt[1], armAt[2], 32)); // housing round the waist servo
+  // Monitor on its stand, the webcam clipped to its top edge, keyboard and mouse.
+  const m = AL.MONITOR;
+  s.push(box(0.22, 0.015, 0.18, m.x, top, m.z + 0.03));
+  s.push(box(0.05, 0.3, 0.03, m.x, top + 0.015, m.z - 0.02));
+  s.push(box(0.6, 0.36, 0.03, m.x, top + 0.14, m.z));
+  const c = AL.WEBCAM;
+  s.push(box(0.09, 0.03, 0.03, c.x, c.y - 0.015, c.z), box(0.03, 0.02, 0.05, c.x, top + 0.5, m.z - 0.005)); // webcam, clip
+  s.push(box(0.44, 0.02, 0.14, 0.36, top, -0.12));
+  s.push(box(0.06, 0.02, 0.1, 0.66, top, -0.1));
+  // The student's sheet.
+  const p = AL.PAPER;
+  w.push(...rect(p.c.x - p.hw, p.c.z - p.hd, p.c.x + p.hw, p.c.z + p.hd, p.c.y));
+  // Octagonal base plate (overhanging the back edge), the housing round the waist servo, two clamps.
+  const b = AL.BASE;
+  const plateT = b.y - top;
+  s.push(new THREE.CylinderGeometry(0.15, 0.15, plateT, 8).rotateY(Math.PI / 8).scale(1.1, 1, 0.9).translate(b.x, top + plateT / 2, b.z - 0.03));
+  s.push(box(0.11, 0.002, 0.03, b.x, b.y, b.z - 0.13)); // its WX-250 label
   for (const dx of [-0.09, 0.09]) {
-    const x = armAt[0] + dx;
+    const x = b.x + dx;
     const zEdge = -0.4; // desk back edge
     s.push(box(0.02, 0.2, 0.012, x, top - 0.16, zEdge - 0.012)); // clamp bar, down past the desk edge
-    s.push(box(0.03, 0.025, 0.07, x, top + plateT, zEdge + 0.02)); // upper jaw on the plate
+    s.push(box(0.03, 0.025, 0.07, x, b.y, zEdge + 0.02)); // upper jaw on the plate
     s.push(box(0.03, 0.025, 0.06, x, top - 0.055, zEdge + 0.015)); // lower jaw under the desk
     s.push(link(v(x, top - 0.06, zEdge - 0.02), v(x, top - 0.17, zEdge + 0.06), 0.025, 0.02)); // trigger handle
   }
+  w.push(...wire([[m.x, top + 0.1, m.z - 0.03], [m.x + 0.05, top, m.z - 0.08], [m.x + 0.15, 0, -0.38]])); // monitor cable
+  w.push(...wire([[c.x - 0.05, c.y, c.z - 0.02], [m.x - 0.25, top + 0.4, m.z - 0.03], [m.x - 0.28, top, -0.38]])); // webcam cable
+  return { solids: s, wires: w };
+}
 
-  // Parts the arm file lacks, in its frame: projector bracket, projector, lens, webcam puck.
-  const pc = v(projCentre.x, projCentre.y, 0);
-  const lens3 = v(lensDir.x, lensDir.y, 0);
-  const kodakBody = new THREE.BoxGeometry(0.098, 0.098, 0.021)
-    .applyQuaternion(new THREE.Quaternion().setFromUnitVectors(v(1, 0, 0), lens3))
-    .translate(pc.x, pc.y, 0.03);
-  const kodak: ModelParts = {
-    solids: [
-      kodakBody,
-      axle(pc.clone().addScaledVector(lens3, 0.052).add(v(0, 0, 0.03)), lens3, 0.008, 0.008, 16), // lens
-      link(v(0.209, 0.524, 0), v(pc.x, pc.y, 0.015), 0.025, 0.018), // printed bracket from the gripper
-      axle(v(0.12, 0.6, 0.075), v(0, 0, 1), 0.042, 0.018, 28), // webcam puck at the wrist
-    ],
-    wires: wire([[0.12, 0.6, 0.085], [0.18, 0.66, 0.06], [pc.x, pc.y + 0.05, 0.04]]), // webcam/projector cable
-  };
-
-  // Code stand-in for the arm (only if the file is missing): same pose, simplified.
-  const arm = { solids: [] as THREE.BufferGeometry[], wires: [] as number[] };
-  {
-    const sh = at(0.0, 0.11);
-    const el = at(0.143, 0.322);
-    const wr = at(0.111, 0.569);
-    const tool = at(0.254, 0.502);
-    const side = v(fwd.z, 0, -fwd.x);
-    arm.solids.push(axle(sh, side, 0.035, 0.07, 24), link(sh, el, 0.04, 0.03), axle(el, side, 0.03, 0.06, 24));
-    arm.solids.push(link(el, wr, 0.035, 0.03), axle(wr, side, 0.026, 0.05, 20), link(wr, tool, 0.04, 0.05));
-    const p = at(projCentre.x, projCentre.y);
-    arm.solids.push(box(0.098, 0.098, 0.098, p.x, p.y - 0.049, p.z)); // projector
-  }
-  // Motion-capture marker on the desk: dome with four balls on posts.
-  const m = v(-0.02, top, 0.15);
-  s.push(cyl(0.035, 0.03, m.x, m.y, m.z, 12, 0.02));
+/** AIfred's tracked dome (Universal Marker 3): a green printed hemisphere with four marker balls on rods. */
+export function aifredDome(r: number): ModelParts {
+  const s: THREE.BufferGeometry[] = [new THREE.SphereGeometry(r, 18, 8, 0, 2 * Math.PI, 0, Math.PI / 2)];
+  const w: number[] = [];
   for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * 2 * Math.PI + 0.4;
-    const tipPos = v(m.x + 0.055 * Math.cos(a), m.y + 0.04 + 0.01 * i, m.z + 0.055 * Math.sin(a));
-    w.push(...wire([[m.x, m.y + 0.03, m.z], [tipPos.x, tipPos.y, tipPos.z]]));
-    s.push(ball(0.008, tipPos));
+    const a = (i / 4) * 2 * Math.PI + Math.PI / 4;
+    const tip = v((r + 0.025) * Math.cos(a), r * 0.6, (r + 0.025) * Math.sin(a));
+    w.push(...wire([[0.7 * r * Math.cos(a), 0.5 * r, 0.7 * r * Math.sin(a)], tip.toArray()]));
+    s.push(ball(0.008, tip));
   }
-  w.push(...wire([[0.35, top + 0.1, -0.27], [0.4, top, -0.36], [0.5, 0, -0.38]])); // monitor cable
-  return { solids: s, wires: w, cad: [{ file: 'alfred-arm.glb', position: armAt, rotation: armTurn, withCad: kodak, fallback: arm, crease: 55 }] };
+  return { solids: s, wires: w };
 }
 
 /** Copy of `parts` turned `deg` about the vertical axis and moved to `at` (for placing sub-models). */
@@ -442,108 +387,71 @@ function puppetSetup(): ModelParts {
 }
 
 /**
+ * ONCE's cell, in the setup's frame (sizes are estimates). The microwave faces the arm (-x), its door
+ * hinged on the desk-front side (+z) so it swings open towards the front, where the arm can push it shut
+ * again; the timer dial is on the panel at the back end. onceSetup() draws the static parts; the story
+ * (src/stories.ts) draws the arm, door, dial and tray, which it moves.
+ */
+export const ONCE = {
+  top: 0.74,
+  base: v(-0.6, 0.74, 0.1), // arm base plate centre, on the desk
+  shoulder: 0.26, // shoulder axis above the desk
+  hinge: v(0, 0.745, 0.16), // door hinge foot; the closed door runs from here along -z
+  handle: v(-0.045, 0.13, -0.29), // grasp point on the door handle, in the door's frame
+  dial: v(0, 0.91, -0.23), // timer dial centre, on the panel face
+  tray: v(-0.26, 0.74, -0.24), // tray home on the desk (its bottom centre)
+  oven: v(0.18, 0.76, -0.01), // tray spot inside, on the cavity floor
+};
+
+/**
  * ONCE: accessible robot-assisted microwave cell, from lab photos. A sit-stand desk with a Kinova-style
- * arm on a base plate, a microwave, the grey accessible control box (big red STOP, small buttons, time
- * knob), a joystick and mini PC, blue tape round the tray's spot, and a black board at the left end with
- * a depth camera on a short tripod. Sizes are estimates. Front +z. The arm, the microwave's door and
- * timer dial and the tray move, so src/stories.ts draws them (layout in src/once.ts: the microwave is
- * drawn hinged on the right so its door swings clear of the arm).
+ * arm on a black base plate, a black microwave, the grey accessible control box (big red STOP,
+ * HOME/OPEN/START buttons, time knob), a tray in a taped spot, a joystick and mini PC, and a black board
+ * at the left end with a depth camera on a short tripod. Sizes are estimates. Front +z.
  */
 function onceSetup(): ModelParts {
   const s: THREE.BufferGeometry[] = [];
   const w: number[] = [];
-  const top = ONCE_T;
+  const { top, base: b } = ONCE;
   const [DW, DD] = [1.6, 0.8];
   s.push(...desk(DW, DD, top));
-  // Blue tape round the tray's spot on the desk.
-  w.push(...rect(TRAY_HOME.x - 0.15, TRAY_HOME.z - 0.15, TRAY_HOME.x + 0.15, TRAY_HOME.z + 0.15, top + 0.001));
-  // The arm's base plate (the arm itself is drawn by the story).
-  s.push(box(0.2, 0.02, 0.2, ONCE_B.x, top, ONCE_B.z));
-  // Microwave: a shell open at the front (the cavity), the control panel on the left with a start button.
-  const { x0, x1, z0, z1, h, panel } = MW;
-  const c = CAVITY;
-  const slab = (ax: number, ay: number, az: number, bx: number, by: number, bz: number) => box(bx - ax, by - ay, bz - az, (ax + bx) / 2, ay, (az + bz) / 2);
-  s.push(
-    slab(x0, top, z0, x1, c.y0, z1), // floor
-    slab(x0, c.y1, z0, x1, top + h, z1), // roof
-    slab(x0, c.y0, z0, x1, c.y1, c.z0), // back
-    slab(x0, c.y0, z0, panel, c.y1, z1), // control panel
-    slab(c.x1, c.y0, z0, x1, c.y1, z1), // right wall
-  );
-  s.push(axle(v(DIAL.x, top + 0.09, z1 + 0.006), v(0, 0, 1), 0.016, 0.012, 16)); // start button
-  // Control box at the back left: big red STOP on an orange ring, small buttons, time knob.
-  const k = v(-0.5, top, -0.22);
+  // Blue tape: a rectangle round the tray's spot and a line across the desk.
+  w.push(...rect(-0.4, -0.36, -0.12, -0.12, top + 0.001));
+  w.push(...wire([[0.4, top + 0.001, -DD / 2], [0.4, top + 0.001, DD / 2]]));
+  // The arm's base plate and column up to the shoulder (the arm itself is the story's).
+  s.push(box(0.26, 0.02, 0.26, b.x, top, b.z), cyl(0.05, ONCE.shoulder - 0.07, b.x, top + 0.02, b.z, 24));
+  // Microwave, hollow so the tray shows inside with the door open: floor, roof, back, side, and the
+  // control panel block at -z with the timer dial (drawn by the story) and two buttons.
+  const [mx, mh, md] = [0, 0.27, 0.36];
+  const [z0, z1, zp] = [-0.3, 0.16, -0.16]; // ends and the panel's inner wall
+  s.push(box(md, 0.02, z1 - z0, mx + md / 2, top, (z0 + z1) / 2), box(md, 0.02, z1 - z0, mx + md / 2, top + mh - 0.02, (z0 + z1) / 2));
+  s.push(box(0.02, mh - 0.04, z1 - zp, mx + md - 0.01, top + 0.02, (zp + z1) / 2), box(md, mh - 0.04, 0.02, mx + md / 2, top + 0.02, z1 - 0.01));
+  s.push(box(md, mh - 0.04, zp - z0, mx + md / 2, top + 0.02, (z0 + zp) / 2));
+  const d = ONCE.dial;
+  for (let i = 0; i <= 6; i++) {
+    const a = (i / 6) * Math.PI * 0.9 - 0.1; // timer scale round the dial
+    w.push(...wire([[mx - 0.001, d.y + 0.03 * Math.cos(a), d.z + 0.03 * Math.sin(a)], [mx - 0.001, d.y + 0.037 * Math.cos(a), d.z + 0.037 * Math.sin(a)]]));
+  }
+  for (const y of [0.07, 0.11]) w.push(...wire([[mx - 0.001, top + y, d.z - 0.03], [mx - 0.001, top + y, d.z + 0.03], [mx - 0.001, top + y + 0.025, d.z + 0.03], [mx - 0.001, top + y + 0.025, d.z - 0.03], [mx - 0.001, top + y, d.z - 0.03]]));
+  // Control box at the front right: big red STOP on an orange ring, small buttons, time knob.
+  const k = v(0.55, top, 0.25);
   s.push(box(0.22, 0.07, 0.16, k.x, top, k.z));
   s.push(cyl(0.035, 0.004, k.x, top + 0.07, k.z + 0.02, 24), cyl(0.024, 0.018, k.x, top + 0.074, k.z + 0.02, 20));
   for (const dx of [-0.07, 0.07]) s.push(cyl(0.008, 0.006, k.x + dx, top + 0.07, k.z + 0.03, 12));
   s.push(cyl(0.014, 0.022, k.x + 0.05, top + 0.07, k.z - 0.045, 16)); // time knob
-  // Joystick and mini PC at the left.
-  s.push(box(0.07, 0.03, 0.09, -0.65, top, -0.02), cyl(0.008, 0.07, -0.65, top + 0.03, -0.02, 10), cyl(0.014, 0.02, -0.65, top + 0.1, -0.02, 12));
-  s.push(box(0.12, 0.05, 0.12, -0.2, top, -0.3));
+  w.push(...wire([[k.x + 0.11, top + 0.05, k.z - 0.02], [k.x + 0.2, top, k.z - 0.05], [k.x + 0.25, 0.3, k.z - 0.1], [k.x + 0.3, 0, k.z - 0.1]])); // USB cable
+  // Joystick and mini PC at the left, clear of the arm's sweep.
+  s.push(box(0.07, 0.03, 0.09, -0.7, top, -0.15), cyl(0.008, 0.07, -0.7, top + 0.03, -0.15, 10), cyl(0.014, 0.02, -0.7, top + 0.1, -0.15, 12));
+  s.push(box(0.12, 0.05, 0.12, -0.68, top, -0.32));
   // Black board standing at the left end, with a depth camera on a short tripod on the desk.
   s.push(box(0.03, 1.15, 0.5, -DW / 2 - 0.04, 0, -0.05), box(0.25, 0.03, 0.3, -DW / 2 - 0.04, 0, -0.05));
-  const t = v(-0.7, top, 0.25);
+  const t = v(-0.7, top, 0.32);
   s.push(cyl(0.008, 0.28, t.x, top, t.z, 10), box(0.09, 0.025, 0.025, t.x, top + 0.28, t.z));
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * 2 * Math.PI;
-    w.push(...wire([[t.x, top + 0.06, t.z], [t.x + 0.07 * Math.cos(a), top, t.z + 0.07 * Math.sin(a)]]));
+    w.push(...wire([[t.x, top + 0.06, t.z], [t.x + 0.06 * Math.cos(a), top, t.z + 0.06 * Math.sin(a)]]));
   }
   return { solids: s, wires: w };
-}
-
-/** ONCE's tray: round tray, the food container in its handled holder, an orange grip; centre at the origin. */
-export function onceTray(): THREE.BufferGeometry[] {
-  return [
-    cyl(TRAY_R, 0.015, 0, 0, 0, 32),
-    box(0.14, 0.06, 0.14, 0, 0.015, 0),
-    link(v(-0.085, 0.015, 0), v(-0.085, 0.1, 0), 0.045, 0.01),
-    link(v(0.085, 0.015, 0), v(0.085, 0.1, 0), 0.045, 0.01),
-    box(0.18, 0.01, 0.045, 0, 0.1, 0), // strap over the lid
-    cyl(0.006, 0.035, 0, 0.11, 0, 10),
-    cyl(0.022, 0.008, 0, 0.145, 0, 20), // orange grip
-  ];
-}
-
-/** ONCE's microwave door in its hinge frame (closed along -x, front +z): frame round the window, handle. */
-export function onceDoor(): ModelParts {
-  const { w: dw, h: dh, t } = DOOR;
-  const handle = HANDLE_GRIP;
-  return {
-    solids: [
-      box(0.07, dh, t, -dw + 0.035, 0, t / 2), // free edge (handle side)
-      box(0.04, dh, t, -0.02, 0, t / 2), // hinge side
-      box(dw - 0.11, 0.05, t, -dw / 2 + 0.015, 0, t / 2), // bottom
-      box(dw - 0.11, 0.05, t, -dw / 2 + 0.015, dh - 0.05, t / 2), // top
-      ...[0.07, 0.2].map((y) => link(v(handle.x, y, t), v(handle.x, y, handle.z), 0.012)), // handle posts
-      rod(v(handle.x, 0.06, handle.z), v(handle.x, 0.21, handle.z), 0.009), // handle bar
-    ],
-    wires: [], // the window is open line work: its edges are the frame's
-  };
-}
-
-/** The timer dial on its own (axis +z, face at z = 0.022), with a grip bar across its face so its turn shows. */
-export function onceDial(): THREE.BufferGeometry[] {
-  return [axle(v(0, 0, 0.011), v(0, 0, 1), 0.03, 0.022, 24), box(0.012, 0.056, 0.012, 0, -0.028, 0.028)];
-}
-
-/** One Kinova-style arm link: a rod along +x of length len, radius r, with its joint housing at the origin. */
-export function armLink(len: number, r: number): THREE.BufferGeometry[] {
-  return [rod(v(0.02, 0, 0), v(len, 0, 0), r), axle(v(0, 0, 0), v(0, 0, 1), r + 0.01, 2 * r + 0.02, 24)];
-}
-
-/** The arm's base actuator (yaw), standing on the plate, up to the shoulder. */
-export function armBase(height: number): THREE.BufferGeometry[] {
-  return [cyl(0.055, height - 0.05, 0, 0, 0, 24), cyl(0.05, 0.05, 0, height - 0.05, 0, 24)];
-}
-
-/** The hand along +x from the wrist (0) to the fingertips (len): wrist ring, gripper body, two fingers spread along z. */
-export function armHand(len: number): THREE.BufferGeometry[] {
-  const f = 0.05;
-  return [
-    axle(v(0.025, 0, 0), v(1, 0, 0), 0.035, 0.05, 20),
-    box(len - f - 0.05, 0.045, 0.085, (len - f + 0.05) / 2, -0.0225, 0),
-    ...[-0.03, 0.03].map((z) => box(f, 0.02, 0.012, len - f / 2, -0.01, z)),
-  ];
 }
 
 // ---------------------------------------------------------------------------------------------------

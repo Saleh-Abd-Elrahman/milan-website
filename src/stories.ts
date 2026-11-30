@@ -1,22 +1,23 @@
 import * as THREE from 'three';
 import { drawSolids, type Style } from './room';
 import {
-  ALFRED, D2D, FORECO, PASSIVE, PUPPET, RODEO, TB2_TOP, TWIN, WAVE,
-  armBase, armHand, armLink, d2dKit, d2dParcel, onceDial, onceDoor, onceTray, dashed, dashedArc, person, rodeo, tiago, turtlebot2Standin, waveKit, type ModelParts,
+  D2D, FORECO, PASSIVE, PUPPET, RODEO, TB2_TOP, TWIN, WAVE,
+  ONCE, aifredDome, d2dKit, d2dParcel, dashed, dashedArc, person, rodeo, tiago, turtlebot2Standin, waveKit, type ModelParts,
 } from './models';
 import { NIRYO_LINKS, niryoGripper, niryoPose, niryoTip, pickAndPlace } from './niryo';
 import { chainPose, mixQ, Z_UP_TO_Y_UP, type Chain } from './chain';
 import { loadModelGeometries, type Robot } from './robots';
 import VX300S from '../scans/cad/rodeo/vx300s.json';
 import TIAGO_CHAIN from '../scans/cad/tiago/tiago.json';
+import WX250S from '../scans/cad/alfred/wx250s.json';
+import * as AL from './alfred';
 import { modelUrl, type Project } from './ui';
-import { B, CAVITY, DIAL, H0, HINGE, L1, L2, L3, ONCE_KEY, T, fk, onceState } from './once';
 
 // Short looping stories, one per setup, showing what each project does (from its paper or video):
 // FoReCo (lost remote-control commands, forecast and filled in), the digital twin (the arm mirrored
-// over 5G), RODEO (cleans up trash, is paid on-chain, buys charging), ALFRED (sees the page, projects
-// guidance), PUPPET (a VR user moves the cylinder to the shelf through TIAGo's replica, the trial
-// logged), ONCE (neutral: its camera scans the work area), D2D (two robots deliver a parcel, talking to
+// over 5G), RODEO (cleans up trash, is paid on-chain, buys charging), ALFRED (the dome steers the arm's projection; the student writes, points, gets hint pages;
+// rotates to turn them), PUPPET (a VR user moves the cylinder to the shelf through TIAGo's replica, the trial
+// logged), ONCE (the arm cooks the tray in the microwave, a ~22 s loop), D2D (two robots deliver a parcel, talking to
 // the edge), waveSLAM (mmWave bounces off the glass and maps it), passive sensing (Wi-Fi waves sense a person walking). Line-drawing style; the highlight blue only for
 // what FoReCo forecasts, the twin and PUPPET's replica. With reduced motion, and in the icons, each
 // story holds its key frame.
@@ -35,7 +36,8 @@ const TRACE = 0x8f949b; // faint grey: the route the gripper has followed
  * its line width (marks that must read from the whole-room view).
  */
 type Piece = { node: THREE.Object3D; parts: ModelParts; color?: number; fill?: number; crease?: number; thin?: boolean; weight?: number };
-export type Story = { root: THREE.Group; pieces: Piece[]; key: number; update(t: number): void };
+/** `period`: the loop's length in seconds when not STORY_PERIOD. */
+export type Story = { root: THREE.Group; pieces: Piece[]; key: number; period?: number; update(t: number): void };
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const node = (parent: THREE.Object3D) => {
@@ -533,38 +535,129 @@ function rodeoStory(panther: THREE.BufferGeometry[] | null, arm: THREE.BufferGeo
 }
 
 /**
- * ALFRED: the arm's webcam reads the handwritten page (its view and a line sweeping the page), then the
- * projector on the arm puts AI guidance on the page beside the writing, line by line (dashed rows).
+ * ALFRED / AIfred (story and layout in src/alfred.ts): the student lifts the tracked dome to pick a mode,
+ * slides it and the WidowX follows, carrying the projected panel; writes on the paper; points, and the
+ * webcam on the monitor captures the page; "Thinking" while the request goes out and the answer comes
+ * back to the projector; hint page 1 beside the paper; rotating the dome turns to page 2; the student
+ * writes the answer, then slides the dome back. The arm is posed by IK every frame (official chain).
  */
-function alfredStory(): Story {
+function alfredStory(arm: THREE.BufferGeometry[][] | null): Story {
   const { root, pieces, add } = storyKit();
-  const { page, lens, webcam, half: [hw, hd] } = ALFRED;
-  const rectXZ = [page.x - hw, page.z - hd, page.x + hw, page.z + hd];
-  const y = page.y + 0.001;
-  // The user's handwriting: three zigzag rows at the top of the A3 page (weighted so it reads at room view).
-  const zig = (z: number, len: number) => Array.from({ length: 15 }, (_, i) => V(page.x - hw + 0.04 + (len * i) / 14, y, z + (i % 2 ? 0.008 : -0.008)));
-  add(root, lines([[-0.11, 0.3], [-0.075, 0.22], [-0.04, 0.27]].flatMap(([dz, len]) => {
-    const p = zig(page.z + dz, len);
-    return p.slice(1).flatMap((q, i) => [...p[i].toArray(), ...q.toArray()]);
-  })), { ...SIGN, weight: 1.5 });
-  const camera = scanner(add, root, webcam, rectXZ, y);
-  const beam = add(root, lines(
-    [V(rectXZ[0], y, rectXZ[1]), V(rectXZ[2], y, rectXZ[1]), V(rectXZ[2], y, rectXZ[3]), V(rectXZ[0], y, rectXZ[3])].flatMap((c) => dashed(lens, c, 0.03, 0.025)),
-  ), SIGN);
-  const rows = [[0.0, 0.32], [0.035, 0.24], [0.07, 0.34], [0.105, 0.18]].map(([dz, len]) =>
-    add(root, lines(dashed(V(page.x - hw + 0.04, y, page.z + dz), V(page.x - hw + 0.04 + len, y, page.z + dz), 0.025, 0.012)), { ...SIGN, weight: 1.8 }),
-  );
+  const rig = chainRig(arm ?? [], WX250S as Chain, root, new THREE.Matrix4().makeTranslation(AL.BASE.x, AL.BASE.y, AL.BASE.z).multiply(Z_UP_TO_Y_UP), { crease: 40 });
+  pieces.push(...rig.pieces);
 
-  const update = (t: number) => {
-    const time = loopT(t);
-    const scanning = time > 0.3 && time < 2.0;
-    camera.cone.visible = camera.line.visible = camera.band.visible = scanning;
-    camera.sweep((time - 0.3) / 1.7);
-    const projecting = time > 2.4 && time < 7.4;
-    beam.visible = projecting;
-    rows.forEach((r, i) => (r.visible = projecting && time > 2.8 + 0.8 * i));
+  // Projector (Kodak Ultra Mini 75) in its printed bracket on the gripper, the Chromecast puck on top.
+  const P = AL.PROJECTOR;
+  const onGripper = node(root);
+  onGripper.matrixAutoUpdate = false;
+  pieces.push({
+    node: onGripper,
+    crease: 40,
+    parts: {
+      solids: [
+        new THREE.BoxGeometry(P.size.x, P.size.y, P.size.z).translate(P.c.x, P.c.y, P.c.z),
+        new THREE.CylinderGeometry(0.01, 0.01, 0.008, 16).rotateZ(-Math.PI / 2).translate(P.lens.x - 0.004, 0, P.lens.z), // lens
+        new THREE.CylinderGeometry(0.026, 0.026, 0.012, 20).rotateZ(Math.PI / 2).translate(P.c.x - P.size.x / 2 - 0.006, 0, P.c.z), // Chromecast
+        bx(0.03, 0.02, 0.035, 0.03, -0.01, 0.035), // bracket
+      ],
+      wires: [],
+    },
+  });
+  const puck = V(P.c.x - P.size.x / 2 - 0.012, 0, P.c.z);
+
+  // The tracked dome, and the student's hand (fingertip at the node's origin; the forearm comes from the front).
+  const dome = add(root, aifredDome(AL.DOME_R), { crease: 40 });
+  const cap = (a: THREE.Vector3, b: THREE.Vector3, r: number) => {
+    const d = b.clone().sub(a);
+    return new THREE.CapsuleGeometry(r, d.length(), 4, 12).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.clone().normalize())).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
   };
-  return { root, pieces, key: 5.6, update };
+  const hand = add(root, { solids: [cap(V(0, 0.008, 0.005), V(0.005, 0.03, 0.06), 0.008), bx(0.075, 0.03, 0.08, 0.01, 0.03, 0.1), cap(V(0.015, 0.05, 0.15), V(0.05, 0.1, 0.42), 0.03)], wires: [] });
+  const pen = add(hand, { solids: [cap(V(0, 0.002, 0), V(0.012, 0.12, 0.07), 0.005)], wires: [] });
+
+  // The student's writing, row by row (each row's line grows as the pen moves).
+  const rows = Array.from({ length: AL.ROW_COUNT }, (_, i) => {
+    const p = AL.rowPoints(i);
+    return add(root, lines(p.slice(1).flatMap((q, k) => [...p[k].toArray(), ...q.toArray()])), SIGN);
+  });
+  const shown = (n: THREE.Object3D, count: number) => {
+    n.visible = count > 1;
+    n.traverse((o) => {
+      const g = (o as THREE.Mesh).geometry as THREE.InstancedBufferGeometry | undefined;
+      if (g && 'instanceCount' in g && (o as { isLineSegments2?: boolean }).isLineSegments2) g.instanceCount = Math.max(0, count - 1);
+    });
+  };
+
+  // The webcam's capture of the page.
+  const pp = AL.PAPER;
+  const camera = scanner(add, root, AL.WEBCAM, [pp.c.x - pp.hw, pp.c.z - pp.hd, pp.c.x + pp.hw, pp.c.z + pp.hd], pp.c.y + 0.002);
+  // Data out and the answer back: the frame leaves the webcam, the content arrives at the Chromecast.
+  const pulses = [0, 1].map(() => add(root, ball(PULSE / 2), DATA));
+
+  // The projected panel (x across, z along the arm's heading), its beam, its light and the four cards.
+  const { w: PW, d: PD } = AL.PROJ;
+  const panel = node(root);
+  const y = 0.002;
+  const seg = (x0: number, z0: number, x1: number, z1: number) => [x0, y, z0, x1, y, z1];
+  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => V((a * PW) / 2, y, (b * PD) / 2));
+  add(panel, lines([...corners.flatMap((c, i) => [...c.toArray(), ...corners[(i + 1) % 4].toArray()]), ...corners.flatMap((c) => dashed(AL.LENS_IN_PROJ, c, 0.03, 0.025))]), { ...SIGN, weight: 1.2 });
+  const light = new THREE.Mesh(
+    new THREE.PlaneGeometry(PW, PD).rotateX(-Math.PI / 2).translate(0, y - 0.0005, 0),
+    new THREE.MeshBasicMaterial({ color: LIGHT, transparent: true, opacity: 0.45, depthWrite: false }),
+  );
+  panel.add(light);
+  const title = (x0: number, x1: number, z: number) => [...seg(x0, z, x1, z), ...seg(x0, z + 0.005, x1, z + 0.005)]; // a bold line
+  const textRows = (zs: number[], lens: number[]) => zs.flatMap((z, i) => dashed(V(-0.12, y, z), V(-0.12 + lens[i], y, z), 0.02, 0.008));
+  const circle = (cx: number, cz: number, rx: number, rz = rx, n = 20) =>
+    Array.from({ length: n }, (_, i) => [i, i + 1].map((k) => [cx + rx * Math.cos((k / n) * 2 * Math.PI), y, cz + rz * Math.sin((k / n) * 2 * Math.PI)]).flat()).flat();
+  const cards: Record<AL.Card, THREE.Object3D> = {
+    // Homework mode: its title, a book, and "move the dome, the arm follows".
+    mode: add(panel, lines([...title(-0.12, 0.02, -0.06), ...seg(-0.04, -0.025, 0.04, -0.025), ...seg(-0.04, -0.025, -0.04, 0.03), ...seg(0.04, -0.025, 0.04, 0.03), ...seg(-0.04, 0.03, 0.04, 0.03), ...seg(0, -0.025, 0, 0.03),
+      ...seg(-0.09, 0.06, 0.09, 0.06), ...seg(-0.09, 0.06, -0.075, 0.052), ...seg(-0.09, 0.06, -0.075, 0.068), ...seg(0.09, 0.06, 0.075, 0.052), ...seg(0.09, 0.06, 0.075, 0.068)]), { ...SIGN, weight: 1.4 }),
+    // "Thinking": its title and a gear.
+    think: add(panel, lines([...title(-0.07, 0.07, -0.055), ...circle(0, 0.025, 0.03), ...circle(0, 0.025, 0.012, 0.012, 12),
+      ...Array.from({ length: 8 }, (_, i) => {
+        const a = (i / 8) * 2 * Math.PI;
+        return seg(0.03 * Math.cos(a), 0.025 + 0.03 * Math.sin(a), 0.042 * Math.cos(a), 0.025 + 0.042 * Math.sin(a));
+      }).flat()]), { ...SIGN, weight: 1.4 }),
+    // Hint page 1: title, three lines of hints, the quadratic formula (a fraction).
+    page1: add(panel, lines([...title(-0.12, 0.04, -0.06), ...textRows([-0.03, -0.01, 0.01], [0.22, 0.18, 0.2]),
+      ...seg(-0.1, 0.055, -0.07, 0.055), ...seg(-0.04, 0.055, 0.1, 0.055), ...seg(-0.02, 0.04, 0.08, 0.04), ...seg(0.01, 0.07, 0.05, 0.07)]), { ...SIGN, weight: 1.4 }),
+    // Hint page 2: title, an analogous example, one line circled.
+    page2: add(panel, lines([...title(-0.12, 0.0, -0.06), ...textRows([-0.03, -0.005, 0.02, 0.045], [0.2, 0.24, 0.14, 0.2]), ...circle(-0.05, 0.02, 0.09, 0.016, 24)]), { ...SIGN, weight: 1.4 }),
+  };
+
+  const lens = V(0, 0, 0);
+  const mid = V(0, 0, 0);
+  const update = (t: number) => {
+    const s = AL.alfredState(t);
+    rig.set(s.q);
+    onGripper.matrix.copy(rig.mats[6]);
+    onGripper.matrixWorldNeedsUpdate = true;
+    dome.position.copy(s.dome);
+    dome.rotation.y = s.domeSpin;
+    hand.position.copy(s.hand);
+    pen.visible = s.pen;
+    rows.forEach((r, i) => shown(r, s.written[i]));
+    panel.position.copy(s.proj);
+    panel.rotation.y = s.heading;
+    for (const [k, c] of Object.entries(cards)) c.visible = k === s.card;
+    const scanning = s.scan >= 0;
+    camera.cone.visible = camera.line.visible = camera.band.visible = scanning;
+    if (scanning) camera.sweep(s.scan);
+    lens.copy(puck).applyMatrix4(rig.mats[6]);
+    mid.set((AL.WEBCAM.x + lens.x) / 2, Math.max(AL.WEBCAM.y, lens.y) + 0.15, (AL.WEBCAM.z + lens.z) / 2);
+    pulses.forEach((p, i) => {
+      const f = s.pulses[i];
+      p.visible = f !== undefined;
+      if (f === undefined) return;
+      // Up out of the webcam and over into the Chromecast (a quadratic arc).
+      const a = AL.WEBCAM;
+      const u = 1 - f;
+      p.position.set(u * u * a.x + 2 * u * f * mid.x + f * f * lens.x, u * u * a.y + 2 * u * f * mid.y + f * f * lens.y, u * u * a.z + 2 * u * f * mid.z + f * f * lens.z);
+    });
+  };
+  update(AL.ALFRED_KEY);
+  return { root, pieces, key: AL.ALFRED_KEY, period: AL.ALFRED_PERIOD, update };
 }
 
 // TIAGo's arm (torso lift, then arm_1..7). Poses solved offline (scipy least squares on the official URDF):
@@ -692,54 +785,230 @@ function puppetStory(bodies: THREE.BufferGeometry[][] | null): Story {
   return { root, pieces, key: 5.3, update };
 }
 
+const LIGHT = 0xffe08a; // the microwave's light, through its door window
+
 /**
- * ONCE: the arm opens the microwave, puts the tray in, closes the door and winds the timer; 5 s of
- * cooking (light on, turntable turning, dial winding back); then it opens the door, takes the tray back
- * to the table and closes the door. Geometry, IK and timing live in src/once.ts (checked by its test).
+ * ONCE: the arm opens the microwave, puts the tray in, closes the door and turns the timer dial; after
+ * 5 s of cooking (light on, dial winding back) it opens the door, takes the tray back to the table and
+ * shuts the door. The arm (Kinova-style: base yaw, shoulder and elbow, a spherical wrist) is solved each
+ * frame for its gripper's pose, so it follows the handle round the door's arc. Layout: ONCE in models.ts.
  */
 function onceStory(): Story {
   const { root, pieces, add } = storyKit();
-  const base = add(root, { solids: armBase(H0 - T - 0.02), wires: [] });
-  base.position.set(B.x, T + 0.02, B.z);
-  const upper = add(root, { solids: armLink(L1, 0.042), wires: [] });
-  const fore = add(root, { solids: armLink(L2, 0.036), wires: [] });
-  const hand = add(root, { solids: armHand(L3), wires: [] });
-  const door = add(root, onceDoor());
-  door.position.copy(HINGE);
-  const dial = add(root, { solids: onceDial(), wires: [] });
-  dial.position.copy(DIAL);
-  const tray = add(root, { solids: onceTray(), wires: [] });
-  // The light inside: a warm glow on the cavity's back wall and floor, seen through the door's window.
-  const c = CAVITY;
-  const glow = new THREE.Mesh(
-    new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([
-      [c.x0, c.y0 + 0.001, c.z0 + 0.001], [c.x1, c.y0 + 0.001, c.z0 + 0.001], [c.x1, c.y1, c.z0 + 0.001], [c.x0, c.y1, c.z0 + 0.001], // back wall
-      [c.x0, c.y0 + 0.001, c.z1], [c.x1, c.y0 + 0.001, c.z1], // floor's front edge (shares the back wall's bottom)
-    ].flat(), 3)).setIndex([0, 1, 2, 0, 2, 3, 0, 4, 5, 0, 5, 1]),
-    new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }),
-  );
-  root.add(glow);
+  const { top, hinge } = ONCE;
+  const [L1, L2, L3] = [0.41, 0.37, 0.14]; // upper arm, forearm, wrist centre to grasp point
+  const S = ONCE.base.clone().setY(top + ONCE.shoulder);
+  const UP = V(0, 1, 0);
+  const cylY = (r: number, l: number, y0 = 0) => new THREE.CylinderGeometry(r, r, l, 18).translate(0, y0 + l / 2, 0);
+  const cylZ = (r: number, l: number) => new THREE.CylinderGeometry(r, r, l, 20).rotateX(Math.PI / 2);
 
-  const X = new THREE.Vector3(1, 0, 0);
-  const roll = new THREE.Quaternion();
-  const update = (t: number) => {
-    const s = onceState(t);
-    const p = fk(s.q);
-    base.rotation.y = -p.yaw;
-    upper.position.copy(p.shoulder);
-    upper.rotation.set(0, -p.yaw, p.a1, 'YZX');
-    fore.position.copy(p.elbow);
-    fore.rotation.set(0, -p.yaw, p.a2, 'YZX');
-    hand.position.copy(p.wrist);
-    hand.quaternion.setFromUnitVectors(X, p.d).multiply(roll.setFromAxisAngle(X, p.roll));
-    door.rotation.y = s.door;
-    dial.rotation.z = -s.dial;
-    tray.position.copy(s.tray);
-    tray.rotation.y = s.spin;
-    glow.visible = s.cooking;
+  // Door (hinge frame: closed it runs along -z, outer face at -x), its handle and window.
+  const door = add(root, {
+    solids: [bx(0.025, 0.26, 0.32, -0.0125, 0, -0.16), cylY(0.008, 0.13, 0.065).translate(-0.045, 0, -0.29),
+      ...[0.08, 0.18].map((y) => bx(0.022, 0.012, 0.012, -0.035, y, -0.29))],
+    wires: [-0.026, 0.05, -0.04, -0.026, 0.05, -0.24, -0.026, 0.05, -0.24, -0.026, 0.21, -0.24, -0.026, 0.21, -0.24, -0.026, 0.21, -0.04, -0.026, 0.21, -0.04, -0.026, 0.05, -0.04],
+  });
+  door.position.copy(hinge);
+  const light = add(door, { solids: [bx(0.002, 0.16, 0.2, -0.027, 0.05, -0.14)], wires: [] }, { fill: LIGHT, color: INK });
+  // Timer dial: a knob with a ridge to grip, which is also its pointer.
+  const dial = add(root, { solids: [cylY(0.022, 0.02).rotateZ(Math.PI / 2).translate(0.01, 0, 0), bx(0.025, 0.034, 0.008, -0.0325, -0.017)], wires: [] }, { crease: 40 });
+  dial.position.copy(ONCE.dial);
+  // Tray (origin: bottom centre) with a bowl and a fin at its -x edge for the gripper.
+  const tray = add(root, { solids: [bx(0.18, 0.012, 0.18), new THREE.CylinderGeometry(0.06, 0.05, 0.05, 20).translate(0, 0.037, 0), bx(0.06, 0.05, 0.008, -0.1, 0.012)], wires: [] }, { crease: 40 });
+  const GRASP = V(-0.115, 0.04, 0); // fin grasp point from the tray's origin
+
+  // Arm: shoulder housing, upper arm, elbow housing, forearm, wrist and gripper (two fingers).
+  const shoulder = add(root, { solids: [cylZ(0.055, 0.11)], wires: [] });
+  const upper = add(root, { solids: [cylY(0.045, L1)], wires: [] });
+  const elbow = add(root, { solids: [cylZ(0.048, 0.1)], wires: [] });
+  const fore = add(root, { solids: [cylY(0.038, L2)], wires: [] });
+  const hand = add(root, { solids: [new THREE.SphereGeometry(0.042, 16, 10), cylY(0.034, 0.07), bx(0.1, 0.02, 0.035, 0, 0.07)], wires: [] }, { crease: 40 });
+  const fingers = [-1, 1].map(() => add(hand, { solids: [bx(0.012, 0.065, 0.022, 0, 0.09)], wires: [] }));
+  shoulder.position.copy(S);
+  upper.position.copy(S);
+
+  // Gripper poses: g grasp point, d pointing, f the fingers' axis (perpendicular to d).
+  type Pose = { g: THREE.Vector3; d: THREE.Vector3; f: THREE.Vector3 };
+  const pose = (g: THREE.Vector3, d: THREE.Vector3, f: THREE.Vector3): Pose => ({ g, d: d.normalize(), f: f.normalize() });
+  const AIM = V(0.966, -0.259, 0); // tipped 15° down: the gripper clears the desk at the tray
+  const Z = V(0, 0, 1);
+  const handleAt = (a: number, out: Pose) => {
+    const c = Math.cos(a);
+    const sn = Math.sin(a);
+    const h = ONCE.handle;
+    out.g.set(hinge.x + h.x * c + h.z * sn, hinge.y + h.y, hinge.z - h.x * sn + h.z * c);
+    out.d.set(c, 0, -sn); // into the door
+    out.f.set(sn, 0, c); // fingers either side of the upright bar
+    return out;
   };
-  update(ONCE_KEY);
-  return { root, pieces, key: ONCE_KEY, update };
+  const newPose = (): Pose => pose(V(0, 0, 0), V(1, 0, 0), V(0, 0, 1));
+  const back = (p: Pose, by: number) => pose(p.g.clone().addScaledVector(p.d, -by), p.d.clone(), p.f.clone());
+  const OPEN = THREE.MathUtils.degToRad(95);
+  const H0 = handleAt(0, newPose());
+  const H1 = handleAt(OPEN, newPose());
+  const REST = pose(V(-0.55, top + 0.6, -0.15), V(0.5, -0.87, 0), Z.clone()); // raised clear of the oven
+  const OUTSIDE = pose(V(-0.4, top + 0.22, 0.26), V(0.7, -0.2, -0.7), V(0.7, 0, 0.7)); // round the open door's free edge
+  const ABOVE = pose(V(-0.25, top + 0.34, 0.02), AIM.clone(), Z.clone()); // between the door and the tray, not over the base
+  const atTray = (c: THREE.Vector3) => pose(c.clone().add(GRASP), AIM.clone(), Z.clone());
+  const HOME = atTray(ONCE.tray);
+  const LIFT = atTray(ONCE.tray.clone().setY(top + 0.045));
+  const DOORWAY = atTray(V(-0.13, top + 0.03, ONCE.oven.z)); // tray just outside the opening
+  const IN = atTray(ONCE.oven);
+  const CLEAR = pose(V(-0.235, IN.g.y + 0.01, IN.g.z), AIM.clone(), Z.clone()); // gripper out of the cavity
+  const DIAL = pose(ONCE.dial.clone().add(V(-0.035, 0, 0)), V(1, 0, 0), Z.clone()); // on the ridge
+  const TURN = THREE.MathUtils.degToRad(110);
+  const COOK = 5;
+  const [GAP_OPEN, GAP_BAR, GAP_FIN, GAP_RIDGE] = [0.04, 0.014, 0.01, 0.01]; // finger offsets from the axis
+
+  // State, replayed from the loop's start each frame by the plan below.
+  const st = { p: newPose(), gap: GAP_OPEN, door: 0, dial: 0, held: false, tray: V(0, 0, 0) };
+  const plan: { at: number; dur: number; run: (u: number) => void }[] = [];
+  let clock = 0;
+  let cur = REST;
+  let gap = GAP_OPEN;
+  let doorAt = 0;
+  const seg = (dur: number, run: (u: number) => void) => {
+    plan.push({ at: clock, dur: dur * 0.85, run }); // ponytail: one pace knob for every move
+    clock += dur * 0.85;
+  };
+  const blend = (a: Pose, b: Pose, f: number, out: Pose) => {
+    out.g.lerpVectors(a.g, b.g, f);
+    out.d.lerpVectors(a.d, b.d, f).normalize();
+    out.f.lerpVectors(a.f, b.f, f);
+    out.f.addScaledVector(out.d, -out.f.dot(out.d)).normalize();
+  };
+  const go = (to: Pose, dur: number) => {
+    const from = cur;
+    seg(dur, (u) => blend(from, to, smooth(u), st.p));
+    cur = to;
+  };
+  const grip = (to: number) => {
+    const [from, at] = [gap, cur];
+    seg(0.15, (u) => {
+      blend(at, at, 0, st.p);
+      st.gap = from + (to - from) * smooth(u);
+    });
+    gap = to;
+  };
+  const swing = (to: number, dur: number) => {
+    const from = doorAt;
+    seg(dur, (u) => handleAt((st.door = from + (to - from) * smooth(u)), st.p));
+    cur = handleAt(to, newPose());
+    doorAt = to;
+  };
+  const hold = (on: boolean) =>
+    seg(0, () => {
+      st.held = on;
+      if (!on) st.tray.copy(st.p.g).sub(GRASP);
+    });
+  const openDoor = () => {
+    go(back(H0, 0.08), 0.8);
+    go(H0, 0.25);
+    grip(GAP_BAR);
+    swing(OPEN, 1.2);
+    grip(GAP_OPEN);
+    go(back(H1, 0.08), 0.25);
+  };
+  const shutDoor = () => {
+    go(OUTSIDE, 0.5);
+    go(back(H1, 0.08), 0.45);
+    go(H1, 0.25);
+    grip(GAP_BAR);
+    swing(0, 1.0);
+    grip(GAP_OPEN);
+    go(back(H0, 0.08), 0.25);
+  };
+  // (1) open the door; (2) tray from the table into the oven; (3) shut the door, turn the timer.
+  openDoor();
+  go(OUTSIDE, 0.5);
+  go(ABOVE, 0.4);
+  go(back(HOME, 0.08), 0.5);
+  go(HOME, 0.25);
+  grip(GAP_FIN);
+  hold(true);
+  go(LIFT, 0.25);
+  go(DOORWAY, 0.6);
+  const key = clock + 0.4 * 0.85; // reduced motion: the tray going in
+  go(IN, 0.8);
+  grip(GAP_OPEN);
+  hold(false);
+  go(CLEAR, 0.4);
+  shutDoor();
+  go(back(DIAL, 0.05), 0.4);
+  go(DIAL, 0.2);
+  grip(GAP_RIDGE);
+  const turnFrom = cur;
+  seg(0.5, (u) => {
+    st.dial = TURN * smooth(u);
+    blend(turnFrom, turnFrom, 0, st.p);
+    st.p.f.set(0, -Math.sin(st.dial), Math.cos(st.dial)); // the fingers roll with the ridge
+  });
+  cur = pose(DIAL.g.clone(), DIAL.d.clone(), V(0, -Math.sin(TURN), Math.cos(TURN)));
+  grip(GAP_OPEN);
+  // (4) cook for 5 s, then the tray back out onto the table and the door shut.
+  const cooking = clock;
+  go(back(cur, 0.05), 0.2);
+  go(REST, 0.7);
+  seg((cooking + COOK - clock) / 0.85 - 1.05, () => {});
+  openDoor();
+  go(OUTSIDE, 0.5);
+  go(CLEAR, 0.5);
+  go(IN, 0.4);
+  grip(GAP_FIN);
+  hold(true);
+  go(DOORWAY, 0.7);
+  go(LIFT, 0.6);
+  go(HOME, 0.25);
+  grip(GAP_OPEN);
+  hold(false);
+  go(back(HOME, 0.08), 0.25);
+  go(ABOVE, 0.4);
+  shutDoor();
+  go(REST, 0.7);
+  const period = clock;
+
+  const u = V(0, 0, 0);
+  const E = V(0, 0, 0);
+  const W = V(0, 0, 0);
+  const dir = V(0, 0, 0);
+  const basis = new THREE.Matrix4();
+  const update = (t: number) => {
+    const time = ((t % period) + period) % period;
+    Object.assign(st, { gap: GAP_OPEN, door: 0, dial: 0, held: false });
+    blend(REST, REST, 0, st.p);
+    st.tray.copy(ONCE.tray);
+    for (const s of plan) {
+      if (time < s.at) break;
+      s.run(s.dur ? Math.min(1, (time - s.at) / s.dur) : 1);
+    }
+    const c = (time - cooking) / COOK;
+    const on = c >= 0 && c <= 1;
+    if (on) st.dial = TURN * (1 - c); // the dial winds back while it cooks
+    light.visible = on;
+    door.rotation.y = st.door;
+    dial.rotation.x = st.dial;
+    tray.position.copy(st.held ? u.copy(st.p.g).sub(GRASP) : st.tray);
+    // Arm: wrist centre behind the grasp point; base yaw, then shoulder and elbow (elbow up) in that plane.
+    W.copy(st.p.g).addScaledVector(st.p.d, -L3);
+    u.set(W.x - S.x, 0, W.z - S.z);
+    const r = u.length();
+    u.divideScalar(r);
+    const y = W.y - S.y;
+    const D = Math.min(Math.hypot(r, y), L1 + L2 - 1e-4);
+    const a = Math.atan2(y, r) + Math.acos(Math.min(1, (L1 * L1 + D * D - L2 * L2) / (2 * L1 * D)));
+    E.copy(S).addScaledVector(u, L1 * Math.cos(a)).addScaledVector(UP, L1 * Math.sin(a));
+    const yaw = Math.atan2(-u.z, u.x);
+    shoulder.rotation.y = elbow.rotation.y = yaw;
+    elbow.position.copy(E);
+    upper.quaternion.setFromUnitVectors(UP, dir.subVectors(E, S).normalize());
+    fore.position.copy(E);
+    fore.quaternion.setFromUnitVectors(UP, dir.subVectors(W, E).normalize());
+    hand.position.copy(W);
+    hand.quaternion.setFromRotationMatrix(basis.makeBasis(st.p.f, st.p.d, dir.crossVectors(st.p.f, st.p.d)));
+    fingers.forEach((f, i) => (f.position.x = (i ? 1 : -1) * st.gap));
+    root.userData.once = { S, E, W, g: st.p.g, d: st.p.d, door: st.door, tray: tray.position };
+  };
+  return { root, pieces, key, period, update };
 }
 
 /** TurtleBot 2 CAD (or its code stand-in) as geometry, front +x. */
@@ -879,7 +1148,7 @@ export async function buildStory(robot: NonNullable<Project['robot']>, files: Re
     case 'rodeo-station':
       return rodeoStory(await loadPanther(files), await loadChain(VX300S as Chain, files));
     case 'alfred-desk':
-      return alfredStory();
+      return alfredStory(await loadChain(WX250S as Chain, files));
     case 'puppet-setup':
       return puppetStory(await loadChain(TIAGO_CHAIN as Chain, files));
     case 'once-setup':

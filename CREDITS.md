@@ -52,19 +52,19 @@ python scripts/cad/links.py vx300s.urdf interbotix_xsarm_descriptions=... OUT vx
   waist,shoulder,elbow,forearm_roll,wrist_angle,wrist_rotate left_finger=0.037,right_finger=-0.037
 ```
 
-## ALFRED arm: `scans/cad/alfred-arm.glb`
+## ALFRED arm: `scans/cad/alfred/`
 
 Trossen WidowX 250 6DOF (`wx250s`), named in the AIfred README. Same source, commit and BSD 3-Clause
-license as the ViperX above. Posed with the tool 0.40 m up and 0.28 m out, pointing down (shoulder 0.05,
-elbow -0.9, wrist_angle 2.1 rad), then processed as above:
+license as the ViperX above. Split into seven rigid bodies with its joint chain (`wx250s.json`, gripper
+fingers at 0.03 m open), simplified as above, and posed by IK in `src/alfred.ts`:
 
 ```
-python scripts/cad/assemble_urdf.py raw.glb "${URDF}:interbotix_xsarm_descriptions=${PKG}:shoulder=0.05,elbow=-0.9,wrist_angle=2.1,left_finger=0.03,right_finger=-0.03:0,0,0"
-node scripts/cad/simplify.mjs raw.glb scans/cad/alfred-arm.glb
+python scripts/cad/links.py wx250s.urdf interbotix_xsarm_descriptions=... OUT wx250s \
+  waist,shoulder,elbow,forearm_roll,wrist_angle,wrist_rotate left_finger=0.03,right_finger=-0.03
 ```
 
-(In zsh, write `${PKG}` with braces: `$PKG:shoulder` is read as a `:s` substitution.) The desk, monitor
-and the Kodak mini projector at the arm's tool are code-built (`src/models.ts`).
+(`wx250s.urdf` from `urdf/wx250s.urdf.xacro` with `robot_name:=wx250s`.) The desk, monitor, webcam, the
+Kodak Ultra Mini 75 projector and Chromecast on the gripper, and the tracked dome are code-built.
 
 ## TurtleBot 2 (D2D, waveSLAM): `scans/cad/turtlebot2.glb`
 
