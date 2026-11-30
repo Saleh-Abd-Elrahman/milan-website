@@ -138,6 +138,7 @@ function init3D(renderer: THREE.WebGLRenderer) {
     buildStory(p.robot, CAD_FILES).then((story) => {
       if (!story) return;
       drawStory(story, style, r);
+      story.root.traverse(weighLines);
       story.update(storyTime(story));
       stories.push(story);
       place(); // the story's moving hardware counts for the marker
@@ -406,15 +407,19 @@ function init3D(renderer: THREE.WebGLRenderer) {
   // Line weight follows the drawing's on-screen scale: thinner when the lab is small (phones),
   // so detailed machines don't fill in, and back to full weight when zoomed in.
   let lineScale = 0;
+  // Weighted story marks (the scan lines) don't thin with the lab: they must read from the room view.
+  const weighLines = (o: THREE.Object3D) => {
+    if (!(o instanceof LineSegments2)) return;
+    const w = o.userData.weight as number | undefined;
+    o.material.linewidth = w ? baseLinewidth * Math.max(lineScale, 0.75) * w : style.linewidth;
+  };
   const updateLineScale = () => {
     const pxPerMetre = (renderer.domElement.clientHeight / (camera.top - camera.bottom)) * camera.zoom;
     const k = THREE.MathUtils.clamp(pxPerMetre / 80, 0.5, 1.15);
     if (Math.abs(k - lineScale) < 0.02) return;
     lineScale = k;
     style.linewidth = baseLinewidth * k;
-    lab.traverse((o) => {
-      if (o instanceof LineSegments2) o.material.linewidth = style.linewidth;
-    });
+    lab.traverse(weighLines);
     refresh();
   };
 

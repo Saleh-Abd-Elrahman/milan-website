@@ -30,9 +30,10 @@ const TRACE = 0x8f949b; // faint grey: the route the gripper has followed
 
 /**
  * Geometry drawn in `node`'s frame. `color` fixes its line colour (not highlighted with the robot);
- * `fill` fills its faces; `thin` halves its silhouette so a small drawing doesn't fill in.
+ * `fill` fills its faces; `thin` halves its silhouette so a small drawing doesn't fill in; `weight` scales
+ * its line width (marks that must read from the whole-room view).
  */
-type Piece = { node: THREE.Object3D; parts: ModelParts; color?: number; fill?: number; crease?: number; thin?: boolean };
+type Piece = { node: THREE.Object3D; parts: ModelParts; color?: number; fill?: number; crease?: number; thin?: boolean; weight?: number };
 export type Story = { root: THREE.Group; pieces: Piece[]; key: number; update(t: number): void };
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -316,16 +317,41 @@ function storyKit() {
   return { root, pieces, add };
 }
 
-/** A camera's view of a rectangle on the surface y: dashed lines to its corners and a line sweeping across it (along z). */
+/**
+ * A camera's view of a rectangle on the surface y: dashed lines to its corners and a line sweeping across it
+ * (along z), drawn heavier, with soft ink tints (see below) so the scan reads from the whole-room view.
+ */
 function scanner(add: ReturnType<typeof storyKit>['add'], parent: THREE.Object3D, eye: THREE.Vector3, [x0, z0, x1, z1]: readonly number[], y: number) {
   const corners = [V(x0, y, z0), V(x1, y, z0), V(x1, y, z1), V(x0, y, z1)];
-  const cone = add(parent, lines(corners.flatMap((c) => dashed(eye, c, 0.03, 0.03))), SIGN);
-  const line = add(parent, lines([x0, y + 0.002, 0, x1, y + 0.002, 0]), SIGN);
+  const cone = add(parent, lines(corners.flatMap((c) => dashed(eye, c, 0.03, 0.03))), { ...SIGN, weight: 1.4 });
+  const line = add(parent, lines([x0, y + 0.002, 0, x1, y + 0.002, 0]), { ...SIGN, weight: 2.2 });
+  // A soft ink band trails the line (strong at the line, fading over BAND), then a faint tint back to
+  // the edge the pass started from: what has been scanned so far. Plus a faint sheet of light from the
+  // eye to the line, so the scan reads from the whole-room view. One mesh; its rows move with the line.
+  const BAND = Math.min(0.1, Math.abs(z1 - z0) / 3);
+  const pos = new THREE.Float32BufferAttribute(new Float32Array(27), 3);
+  const ink = new THREE.Color(INK);
+  const g = new THREE.BufferGeometry().setAttribute('position', pos);
+  g.setAttribute('color', new THREE.Float32BufferAttribute([0.6, 0.6, 0.16, 0.16, 0.08, 0.08, 0.32, 0.32, 0.04].flatMap((a) => [ink.r, ink.g, ink.b, a]), 4));
+  g.setIndex([0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5, 6, 7, 8]);
+  [z0, z1, z1, z0].forEach((r, i) => pos.setXYZ(2 * i, x0, y, r).setXYZ(2 * i + 1, x1, y, r));
+  pos.setXYZ(8, eye.x, eye.y, eye.z);
+  g.computeBoundingBox(); // the eye and the whole rectangle: the marks never leave them, so bounds stay valid
+  g.computeBoundingSphere();
+  const band = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  parent.add(band);
   return {
     cone,
     line,
-    sweep(f: number) {
-      line.position.z = z0 + (z1 - z0) * f;
+    band,
+    /** Line at fraction f across, moving towards +z (dir 1) or -z (dir -1). */
+    sweep(f: number, dir = 1) {
+      const z = z0 + (z1 - z0) * f;
+      line.position.z = z;
+      const start = dir > 0 ? z0 : z1;
+      const rows = [z, z - dir * Math.min(BAND, Math.abs(z - start)), start];
+      [...rows, z].forEach((r, i) => pos.setXYZ(2 * i, x0, y + 0.0015, r).setXYZ(2 * i + 1, x1, y + 0.0015, r));
+      pos.needsUpdate = true;
     },
   };
 }
@@ -532,7 +558,7 @@ function alfredStory(): Story {
   const update = (t: number) => {
     const time = loopT(t);
     const scanning = time > 0.3 && time < 2.0;
-    camera.cone.visible = camera.line.visible = scanning;
+    camera.cone.visible = camera.line.visible = camera.band.visible = scanning;
     camera.sweep((time - 0.3) / 1.7);
     const projecting = time > 2.4 && time < 7.4;
     beam.visible = projecting;
@@ -670,7 +696,10 @@ function puppetStory(bodies: THREE.BufferGeometry[][] | null): Story {
 function onceStory(): Story {
   const { root, pieces, add } = storyKit();
   const camera = scanner(add, root, ONCE.camera, ONCE.area, ONCE.top + 0.002);
-  const update = (t: number) => camera.sweep(0.5 - 0.5 * Math.cos((loopT(t) / 4) * 2 * Math.PI));
+  const update = (t: number) => {
+    const a = (loopT(t) / 4) * 2 * Math.PI;
+    camera.sweep(0.5 - 0.5 * Math.cos(a), Math.sin(a) >= 0 ? 1 : -1);
+  };
   return { root, pieces, key: 1, update };
 }
 
@@ -832,6 +861,7 @@ export function drawStory(story: Story, style: Style, robot: Robot) {
   const highlight: ReturnType<typeof drawSolids>[] = [];
   for (const p of story.pieces) {
     const d = drawSolids(p.parts.solids, style, true, p.parts.wires, p.crease ?? 30);
+    if (p.weight) d.lines.userData.weight = p.weight; // its width is set by main.ts (weighLines)
     if (p.fill !== undefined) (d.faces.material as THREE.MeshBasicMaterial).color.set(p.fill);
     if (p.color !== undefined) {
       d.lines.material.color.set(p.color);
