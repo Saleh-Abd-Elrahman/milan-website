@@ -49,7 +49,7 @@ visitors, collaborators and reviewers looking at Milan's work. Solo repo.
 - ONCE (2026-11-30, job 18): cyphy-life-3d's version (its 6c33704), ported as is: hollow microwave
   facing the arm, door hinged towards the desk front, timer dial, tray; the arm (code-built
   Kinova-style) is solved by IK each frame so it follows the handle round the door's arc. ~22 s loop
-  (`Story.period`); key frame: tray going in. Setup at rotation 0, x = -0.3 (as cyphy's frame). Layout
+  (`Story.period`); key frame: tray going in. Setup at rotation 90 (microwave front, door and dial face the default camera; at 0 they faced away), x = -0.3. Layout
   in `ONCE` (models.ts); `stories.test.ts` checks the arm and tray never pass through the microwave,
   door or desk: run it after moving anything.
 - ALFRED / AIfred (2026-11-30, job 18; `src/alfred.ts`, checked by `alfred.test.ts`), from the paper,
