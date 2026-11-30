@@ -538,22 +538,21 @@ function rodeoStory(panther: THREE.BufferGeometry[] | null, arm: THREE.BufferGeo
  */
 function alfredStory(): Story {
   const { root, pieces, add } = storyKit();
-  const { page, lens, webcam } = ALFRED;
-  const [hw, hd] = [0.105, 0.148];
+  const { page, lens, webcam, half: [hw, hd] } = ALFRED;
   const rectXZ = [page.x - hw, page.z - hd, page.x + hw, page.z + hd];
   const y = page.y + 0.001;
-  // The user's handwriting: three zigzag rows at the top of the page.
-  const zig = (z: number, len: number) => Array.from({ length: 9 }, (_, i) => V(page.x - hw + 0.025 + (len * i) / 8, y, z + (i % 2 ? 0.006 : -0.006)));
-  add(root, lines([[-0.11, 0.15], [-0.08, 0.11], [-0.05, 0.14]].flatMap(([dz, len]) => {
+  // The user's handwriting: three zigzag rows at the top of the A3 page (weighted so it reads at room view).
+  const zig = (z: number, len: number) => Array.from({ length: 15 }, (_, i) => V(page.x - hw + 0.04 + (len * i) / 14, y, z + (i % 2 ? 0.008 : -0.008)));
+  add(root, lines([[-0.11, 0.3], [-0.075, 0.22], [-0.04, 0.27]].flatMap(([dz, len]) => {
     const p = zig(page.z + dz, len);
     return p.slice(1).flatMap((q, i) => [...p[i].toArray(), ...q.toArray()]);
-  })), SIGN);
+  })), { ...SIGN, weight: 1.5 });
   const camera = scanner(add, root, webcam, rectXZ, y);
   const beam = add(root, lines(
     [V(rectXZ[0], y, rectXZ[1]), V(rectXZ[2], y, rectXZ[1]), V(rectXZ[2], y, rectXZ[3]), V(rectXZ[0], y, rectXZ[3])].flatMap((c) => dashed(lens, c, 0.03, 0.025)),
   ), SIGN);
-  const rows = [[-0.01, 0.16], [0.03, 0.12], [0.07, 0.17], [0.11, 0.09]].map(([dz, len]) =>
-    add(root, lines(dashed(V(page.x - hw + 0.02, y, page.z + dz), V(page.x - hw + 0.02 + len, y, page.z + dz), 0.015, 0.01)), SIGN),
+  const rows = [[0.0, 0.32], [0.035, 0.24], [0.07, 0.34], [0.105, 0.18]].map(([dz, len]) =>
+    add(root, lines(dashed(V(page.x - hw + 0.04, y, page.z + dz), V(page.x - hw + 0.04 + len, y, page.z + dz), 0.025, 0.012)), { ...SIGN, weight: 1.8 }),
   );
 
   const update = (t: number) => {

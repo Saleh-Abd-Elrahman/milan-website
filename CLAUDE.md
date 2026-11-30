@@ -56,6 +56,9 @@ visitors, collaborators and reviewers looking at Milan's work. Solo repo.
 - Scan marks (2026-11-30, ALFRED; was also ONCE before its microwave loop): the sweep line and view cone carry a `weight` (line width
   that doesn't thin at room view, `weighLines` in main.ts), plus soft ink tints in one mesh: a band
   trailing the line, the area scanned so far, and a sheet from the camera to the line.
+- ALFRED page (2026-11-30): A3 landscape (0.42 × 0.297 m) in front of the arm, which is turned -100°
+  (was -135° with an A4 page beside it, hidden under the arm at room view). Arm pose, page and lens
+  all come from `ALFRED` in `models.ts`; the handwriting and guidance rows are weighted lines.
 - Every setup has an 8 s story (2026-11-28, `src/stories.ts`), from its paper/video: ALFRED webcam
   scans the page, projector adds guidance rows; ONCE: see its own bullet; D2D robots carry the parcel to the drop point and back, pulses
   to an edge mast mark; waveSLAM drives along the glass (TurtleBot turned to drive along z, radios
