@@ -32,7 +32,7 @@ visitors, collaborators and reviewers looking at Milan's work. Solo repo.
 - Same style and rules as cyphy-life-3d (see its CLAUDE.md): true-size machines with padded hit boxes,
   `?project=<id>` deep links, phone + lab-screen layouts, list fallback, scan never committed or shipped.
 - Hosting (2026-12-01): GitHub Pages, https://saleh-abd-elrahman.github.io/milan-website/ (repo made
-  public for it). Vite `base` is `/milan-website/` for build and preview only (`vite.config.ts`).
+  public for it). Vite `base` (build and preview only) is `$BASE`, which pages.yml sets to `/<repo name>/`, else `/milan-website/`. Also pushed to Milan's repo (remote `milan`, github.com/milangroshev/milan-research-website).
 - Milan's intro in `index.html` (2026-12-01) is Milan's own text, line breaks as given; don't reword it.
 - No OptiTrack truss, cameras, floor-tape arena (removed 2026-11-26) or cube shelving along the left
   wall (removed 2026-11-27) here, at the user's request; don't port them back from cyphy-life-3d.
