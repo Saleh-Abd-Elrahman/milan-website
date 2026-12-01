@@ -31,7 +31,8 @@ visitors, collaborators and reviewers looking at Milan's work. Solo repo.
   loads one). The D2D paper's real title is "Edge robotics: are we ready?".
 - Same style and rules as cyphy-life-3d (see its CLAUDE.md): true-size machines with padded hit boxes,
   `?project=<id>` deep links, phone + lab-screen layouts, list fallback, scan never committed or shipped.
-- Hosting: not decided; keep the build static.
+- Hosting (2026-12-01): GitHub Pages, https://saleh-abd-elrahman.github.io/milan-website/ (repo made
+  public for it). Vite `base` is `/milan-website/` for build and preview only (`vite.config.ts`).
 - Milan's intro in `index.html` is a marked placeholder until Milan supplies the text.
 - No OptiTrack truss, cameras, floor-tape arena (removed 2026-11-26) or cube shelving along the left
   wall (removed 2026-11-27) here, at the user's request; don't port them back from cyphy-life-3d.
@@ -128,7 +129,7 @@ visitors, collaborators and reviewers looking at Milan's work. Solo repo.
 - build: `npm run build` → `dist/` (`npm run preview` to serve it)
 - icons: `npm run icons` → `icons/` (needs Chrome, `CHROME_PATH`)
 - scan: `npm run scan -- scans/raw/<file>.glb --scale 5 --rotate=-16.5 --ceiling 2.3` → `scans/lab.glb`
-- deploy: **TBD** (hosting not decided)
+- deploy: push to `main` → `.github/workflows/pages.yml` builds and deploys (`gh run watch`)
 
 ## Current state
 - 2026-11-26: created; scaffolded from cyphy-life-3d 3dbc9f3, rebranded, trimmed to rodeo, once,
