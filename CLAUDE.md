@@ -33,7 +33,7 @@ visitors, collaborators and reviewers looking at Milan's work. Solo repo.
   `?project=<id>` deep links, phone + lab-screen layouts, list fallback, scan never committed or shipped.
 - Hosting (2026-12-01): GitHub Pages, https://saleh-abd-elrahman.github.io/milan-website/ (repo made
   public for it). Vite `base` is `/milan-website/` for build and preview only (`vite.config.ts`).
-- Milan's intro in `index.html` is a marked placeholder until Milan supplies the text.
+- Milan's intro in `index.html` (2026-12-01) is Milan's own text, line breaks as given; don't reword it.
 - No OptiTrack truss, cameras, floor-tape arena (removed 2026-11-26) or cube shelving along the left
   wall (removed 2026-11-27) here, at the user's request; don't port them back from cyphy-life-3d.
 - Layout (2026-11-28): 3 columns × 3 rows, each setup with ≥ 0.9 m clear floor around its hit box;
