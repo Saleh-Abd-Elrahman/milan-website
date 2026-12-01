@@ -14,8 +14,6 @@ import {
 const ISO_AZIMUTH = Math.PI / 4;
 const ISO_POLAR = Math.acos(1 / Math.sqrt(3));
 const TURN = THREE.MathUtils.degToRad(30); // how far you can rotate either way
-const IDLE_SWAY = THREE.MathUtils.degToRad(20);
-const IDLE_SWAY_PERIOD_S = 40;
 const COLORS = { hover: 0x1769d1, selected: 0x0a9cf5 };
 
 const projects = projectsData as Project[];
@@ -148,7 +146,7 @@ function init3D(renderer: THREE.WebGLRenderer) {
   }
 
   // Selecting a project swaps the intro text for its card and highlights its robot.
-  function select(p: Project | null, opts: { focus?: boolean; zoom?: boolean } = {}) {
+  function select(p: Project | null, opts: { focus?: boolean } = {}) {
     const previous = selected;
     selected = p;
     intro.hidden = !!p;
@@ -166,7 +164,7 @@ function init3D(renderer: THREE.WebGLRenderer) {
     if (p) q.set('project', p.id);
     else q.delete('project');
     history.replaceState(null, '', `${location.pathname}${q.size ? `?${q}` : ''}`);
-    focusOn(opts.zoom === false ? null : p);
+    focusOn(p);
     refresh();
   }
   // Project index under the intro: every project, including those not drawn in the scene yet.
@@ -220,7 +218,7 @@ function init3D(renderer: THREE.WebGLRenderer) {
 
   // Focus: selecting a project eases the camera in until its whole setup fills the stage; selecting
   // another glides straight there; closing eases back to the whole room. With reduced motion the
-  // view jumps instead. Idle mode (the lab screen) keeps the whole room in view.
+  // view jumps instead. Idle mode tours the same way, zooming out between projects.
   const home = controls.target.clone();
   const view = { target: home.clone(), zoom: 1 };
   let focusing = false;
@@ -375,24 +373,27 @@ function init3D(renderer: THREE.WebGLRenderer) {
     select(projects.find((p) => p.id === id) ?? null);
   });
 
-  // Idle mode for the lab screen: gentle sway (unless reduced motion) and cycle through the projects.
-  let swaying = false;
+  // Idle mode for the lab screen: tour the projects, zooming in on each like a click.
   let idleSelected = false;
+  let idleOut: ReturnType<typeof setTimeout> | undefined;
+  const IDLE_OUT_MS = 1_500; // zoom back to the room this long before the tour moves on
   const idle = createIdle({
     timeoutMs: IDLE_TIMEOUT_MS,
     cycleMs: IDLE_CYCLE_MS,
     count: projects.length,
     onStart: () => {
-      easing = false;
-      swaying = !reducedMotion.matches;
+      easing = true; // the tour frames each setup from the isometric angle, like a click
     },
     onShow: (i) => {
-      select(projects[i], { zoom: false });
+      // Same zoom as a click; back out to the room before the next project.
+      select(projects[i]);
       idleSelected = true;
+      clearTimeout(idleOut);
+      idleOut = setTimeout(() => focusOn(null), IDLE_CYCLE_MS - IDLE_OUT_MS);
     },
     onStop: () => {
-      swaying = false;
       easing = true;
+      clearTimeout(idleOut);
       if (idleSelected) select(null);
       idleSelected = false;
     },
@@ -428,10 +429,7 @@ function init3D(renderer: THREE.WebGLRenderer) {
     const dt = timer.getDelta();
     if (focusing) stepFocus(1 - Math.exp(-dt * 4));
     const a = azimuth();
-    if (swaying) {
-      const goal = ISO_AZIMUTH + IDLE_SWAY * Math.sin((timer.getElapsed() * 2 * Math.PI) / IDLE_SWAY_PERIOD_S);
-      setAzimuth(a + (goal - a) * (1 - Math.exp(-dt * 2)));
-    } else if (easing) {
+    if (easing) {
       const next = a + (ISO_AZIMUTH - a) * (1 - Math.exp(-dt * 5));
       easing = Math.abs(ISO_AZIMUTH - next) > 1e-4;
       setAzimuth(easing ? next : ISO_AZIMUTH);

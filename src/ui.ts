@@ -25,7 +25,7 @@ export type Project = {
 };
 
 export const IDLE_TIMEOUT_MS = 30_000;
-export const IDLE_CYCLE_MS = 6_000;
+export const IDLE_CYCLE_MS = 10_000; // zoom in, watch the story, zoom out
 /** What the view does when you let go after rotating: ease back to the isometric angle, or stay put. */
 export const RELEASE_DEFAULT: 'ease' | 'stay' = 'ease';
 const LINK_ORDER: LinkKind[] = ['page', 'publication', 'preprint', 'github', 'video'];

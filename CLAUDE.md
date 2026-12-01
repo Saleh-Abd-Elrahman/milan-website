@@ -87,7 +87,9 @@ visitors, collaborators and reviewers looking at Milan's work. Solo repo.
     were solved offline by least squares against the URDF and are hard-coded in `src/stories.ts`.
 - Select-to-zoom (2026-11-28): selecting any project eases the camera in until everything its setup
   draws (incl. links, routes, rays, waves) fits the stage with ~15% margin; switching projects glides
-  between them; closing eases out; reduced motion jumps. Idle mode stays zoomed out on purpose. With
+  between them; closing eases out; reduced motion jumps. Idle mode (2026-12-01) tours with the same
+  zoom: each project 10 s (`IDLE_CYCLE_MS`), zooming in via `select`, back out to the room 1.5 s before
+  the next; no sway (it broke the iso framing); any input stops it. With
   prefers-reduced-motion, and in the icons, each holds its key frame.
   waveSLAM must stay at x = -1.0 (its rays end on the glass wall); passive sensing needs the back wall.
 
